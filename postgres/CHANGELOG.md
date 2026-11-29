@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in `ManagedConnectionCookieRotator` with current native cookie and
+  stored synchronizer admission before server-owned preparation, execution and
+  recovery. Fence the frozen original session in Apply/final Work; keep the
+  existing canonical selector and bearer bytes while separating cookie intent.
+  Exact retries and uncertain commits never reveal another credential.
+
 - Add opt-in `ManagedConnectionCookieUpdater` for mapping updates with native
   cookie-mode synchronizer admission, a pre-quota actor check, original-Work
   Apply/final session fences and transport-distinct keyed intent. Existing

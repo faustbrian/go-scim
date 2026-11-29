@@ -25,6 +25,14 @@ type ManagedConnectionCookieUpdater struct {
 // dedicated synchronizer keys without IO. Only the current stored state's named
 // version can be used; keys must outlive every session issued under that version.
 func NewManagedConnectionCookieUpdater(service *ManagedConnectionService, keys []session.CSRFKey) (*ManagedConnectionCookieUpdater, error) {
+	retained, err := snapshotManagedCookieKeys(service, keys)
+	if err != nil {
+		return nil, err
+	}
+	return &ManagedConnectionCookieUpdater{service: service, keys: retained}, nil
+}
+
+func snapshotManagedCookieKeys(service *ManagedConnectionService, keys []session.CSRFKey) ([]session.CSRFKey, error) {
 	if service == nil || service.writer == nil || len(keys) < 1 || len(keys) > 64 {
 		return nil, ErrInvalidConfiguration
 	}
@@ -38,7 +46,7 @@ func NewManagedConnectionCookieUpdater(service *ManagedConnectionService, keys [
 			}
 		}
 	}
-	return &ManagedConnectionCookieUpdater{service: service, keys: slices.Clone(keys)}, nil
+	return slices.Clone(keys), nil
 }
 
 // ConnectionUpdateCookie uses current native cookie authority and the exact
@@ -61,29 +69,35 @@ func (u *ManagedConnectionCookieUpdater) ConnectionUpdateCookieRateActor(ctx con
 	if u == nil || u.service == nil || ctx == nil {
 		return "", ErrInvalidConfiguration
 	}
-	ctx, cancel := context.WithTimeout(ctx, u.service.config.MaximumDuration)
+	return managedCookieRateActor(ctx, u.service, u.keys, auth, token)
+}
+
+func managedCookieRateActor(ctx context.Context, service *ManagedConnectionService, keys []session.CSRFKey, auth organization.Authentication, token session.CSRFToken) (identity.UserID, error) {
+	ctx, cancel := context.WithTimeout(ctx, service.config.MaximumDuration)
 	defer cancel()
-	admin, err := u.service.authenticateManagedAdminTransport(ctx, auth, session.CredentialCookie)
+	admin, err := service.authenticateManagedAdminTransport(ctx, auth, session.CredentialCookie)
 	if err != nil {
 		return "", err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
 		return "", err
 	}
-	authority := managedUpdateCookieAuthority{token: token, keys: u.keys}
+	authority := managedCookieAuthority{token: token, keys: keys}
 	if err := authority.requireCurrent(admin); err != nil {
 		return "", err
 	}
 	return admin.user, nil
 }
 
-type managedUpdateCookieAuthority struct {
+type managedUpdateCookieAuthority = managedCookieAuthority
+
+type managedCookieAuthority struct {
 	token session.CSRFToken
 	keys  []session.CSRFKey
 	key   session.CSRFKey
 }
 
-func (a *managedUpdateCookieAuthority) requireCurrent(admin managedAdmin) error {
+func (a *managedCookieAuthority) requireCurrent(admin managedAdmin) error {
 	state, err := admin.session.Session.CSRFState().Bindings()
 	if err != nil {
 		return identity.ForbiddenError{}

@@ -61,6 +61,7 @@ type managedRotatePhase struct {
 	bearer            authentication.BearerCredential
 	applied           bool
 	preparationErr    error
+	cookie            *managedCookieAuthority
 }
 
 func (*managedRotatePhase) Descriptor() kernel.ContributorDescriptor {
@@ -85,16 +86,16 @@ func (p *managedRotatePhase) caller(resourceType, target string) authorization.D
 	}}
 }
 
-func (s *ManagedConnectionService) prepareManagedRotationCall(ctx context.Context, request ConnectionRotatePreparationRequest) (*managedRotatePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
+func (s *ManagedConnectionService) prepareManagedRotationCall(ctx context.Context, request ConnectionRotatePreparationRequest, cookie *managedCookieAuthority) (*managedRotatePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
 	bad := func(err error) (*managedRotatePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
 		return nil, nil, kernel.RequestKeyScope{}, kernel.CanonicalRequestKey{}, identity.RequestIntent{}, err
 	}
-	admin, view, err := s.managedRotationAdmin(ctx, request)
+	admin, view, err := s.managedRotationAdmin(ctx, request, cookie)
 	if err != nil {
 		return bad(err)
 	}
 	writer := s.writer()
-	p := &managedRotatePhase{service: s, writer: writer, request: request, admin: admin, view: view, keys: writer.keys}
+	p := &managedRotatePhase{service: s, writer: writer, request: request, admin: admin, view: view, keys: writer.keys, cookie: cookie}
 	namespace := sha256.Sum256([]byte("scim-managed-rotate-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-rotate-" + base64.RawURLEncoding.EncodeToString(namespace[:])
 	coordinator, err := p.compose()
@@ -105,6 +106,11 @@ func (s *ManagedConnectionService) prepareManagedRotationCall(ctx context.Contex
 		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(request.ConnectionID)}},
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedVersion}},
 		{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: writer.config.Provisioning.ConfigurationID}},
+	}
+	// Keep bearer intent bytes and the shared target/version selector unchanged.
+	// A cookie caller cannot recover the other transport's canonical original.
+	if cookie != nil {
+		fields = append(fields, identity.FeatureField{Name: "transport", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "cookie"}})
 	}
 	intent, err := identity.NewRequestIntent(fields)
 	if err != nil {

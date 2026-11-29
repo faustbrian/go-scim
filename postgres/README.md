@@ -102,6 +102,23 @@ configured version-one credentials, install HTTP routes, or enable other
 connection lifecycle operations. No new SCIM migration is required; the existing
 kernel request-key/prepared-input histories must already be installed.
 
+For cookie-only rotation, compose `NewManagedConnectionCookieRotator` with the
+same service and retained dedicated CSRF keys. Call
+`PrepareConnectionRotateCookie`, then `ConnectionRotateCookie` with its exact
+server command and the submitted synchronizer. Both authenticate using the
+cookie credential kind and reject wrong, missing or withdrawn stored state
+before admission or recovery. Apply and final commit fence the original session
+and its synchronizer in the existing Work. The canonical target/version selector
+is shared with bearer rotation, but cookie intent is distinct: the first
+transport's original cannot be recovered or independently allocated by the
+other. Bearer selector, intent and sealed input formats remain unchanged.
+`ConnectionRotateCookieRateActor` supports a transport-owned pre-quota check
+without target or journal IO; it grants no organization permission. Current
+`org:scim-write`, configured-owner and selected SSO-deletion fences still apply.
+The existing session CSRF migration is required before cookie issuance; no new
+rotation storage or migration is introduced. HTTPS, origin and cookie policy
+remain HTTP responsibilities.
+
 For individual managed bearer revocation, retain the nonsecret `TokenID()`
 from the original `ConnectionCreateResult` or `ConnectionRotateResult` with its
 connection ID and version. These additive methods leave the existing result

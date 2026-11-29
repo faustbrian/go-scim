@@ -9,6 +9,7 @@ import (
 	authentication "github.com/faustbrian/go-authentication/v2"
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 )
 
 func (p *managedRotatePhase) execute(ctx context.Context, coordinator *kernel.Coordinator) error {
@@ -111,12 +112,25 @@ func (p *managedRotatePhase) CheckFeatureCommit(ctx context.Context, work kernel
 	if err := requireManagedCreateAuthority(ctx, work, p, p.source, p.writer.config.SessionStorage, p.input.Authority, p.admin); err != nil {
 		return err
 	}
+	if p.cookie != nil {
+		// The exact original fingerprint and native directory/user/session/org
+		// locks are already established above. Refencing this same session adds
+		// no lock-order edge and cannot substitute a newer retry session.
+		if err := sessionpg.RequireCSRF(ctx, work, p.writer.config.SessionStorage, p.admin.session.Session, p.cookie.token, p.cookie.key); err != nil {
+			return err
+		}
+	}
 	now, err := work.DatabaseTime(ctx)
 	if err != nil {
 		return err
 	}
 	if now.Before(p.input.At) || !now.Before(p.input.Expiry) {
 		return identity.ForbiddenError{}
+	}
+	if p.cookie != nil {
+		if err := requireManagedTokenRevokeFreshness(p.admin, now); err != nil {
+			return err
+		}
 	}
 	rows, err := work.Query(ctx, managedRotateFenceSQL, scopeArgs(p.source.config().Scope)...)
 	if err != nil {

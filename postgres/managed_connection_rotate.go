@@ -3,10 +3,12 @@ package scimpostgres
 import (
 	"context"
 	"math"
+	"time"
 
 	authentication "github.com/faustbrian/go-authentication/v2"
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
+	"github.com/faustbrian/go-identity/session"
 	organization "github.com/faustbrian/go-organization"
 	scim "github.com/faustbrian/go-scim"
 )
@@ -64,12 +66,16 @@ func (r ConnectionRotateResult) TokenID() scim.TokenID {
 // current-state changes nor retries renew its original authority deadline.
 // This trusted preparation seam is not a connection lifecycle operation.
 func (s *ManagedConnectionService) PrepareConnectionRotate(ctx context.Context, request ConnectionRotatePreparationRequest) (identity.Command, error) {
+	return s.prepareConnectionRotate(ctx, request, nil)
+}
+
+func (s *ManagedConnectionService) prepareConnectionRotate(ctx context.Context, request ConnectionRotatePreparationRequest, cookie *managedCookieAuthority) (identity.Command, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return identity.Command{}, ErrInvalidConfiguration
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, coordinator, scope, selector, intent, err := s.prepareManagedRotationCall(ctx, request)
+	p, coordinator, scope, selector, intent, err := s.prepareManagedRotationCall(ctx, request, cookie)
 	if err != nil {
 		return identity.Command{}, err
 	}
@@ -88,11 +94,14 @@ func (s *ManagedConnectionService) PrepareConnectionRotate(ctx context.Context, 
 	if err := p.requireLiveSSOProvider(ctx, input); err != nil {
 		return identity.Command{}, err
 	}
+	if err := p.requireCookieOriginalSession(input); err != nil {
+		return identity.Command{}, err
+	}
 	command, err := p.originalCommand(input)
 	if err != nil {
 		return identity.Command{}, err
 	}
-	if err := s.recheckManagedAdmin(ctx, request.Authentication, p.admin, p.view, "org:scim-write"); err != nil {
+	if err := p.recheckAdmin(ctx); err != nil {
 		return identity.Command{}, err
 	}
 	return command, nil
@@ -103,6 +112,10 @@ func (s *ManagedConnectionService) PrepareConnectionRotate(ctx context.Context, 
 // reveal after its confirmed commit. Recovery returns only original metadata.
 // A missing/different command or changed target/version fails before effects.
 func (s *ManagedConnectionService) ConnectionRotate(ctx context.Context, request ConnectionRotateRequest) (ConnectionRotateResult, error) {
+	return s.connectionRotate(ctx, request, nil)
+}
+
+func (s *ManagedConnectionService) connectionRotate(ctx context.Context, request ConnectionRotateRequest, cookie *managedCookieAuthority) (ConnectionRotateResult, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return ConnectionRotateResult{}, ErrInvalidConfiguration
 	}
@@ -112,7 +125,7 @@ func (s *ManagedConnectionService) ConnectionRotate(ctx context.Context, request
 		return ConnectionRotateResult{}, identity.InvalidInputError{Field: "command"}
 	}
 	preparation := ConnectionRotatePreparationRequest{Authentication: request.Authentication, ConnectionID: request.ConnectionID, ExpectedVersion: request.ExpectedVersion}
-	p, coordinator, scope, selector, intent, err := s.prepareManagedRotationCall(ctx, preparation)
+	p, coordinator, scope, selector, intent, err := s.prepareManagedRotationCall(ctx, preparation, cookie)
 	if err != nil {
 		return ConnectionRotateResult{}, err
 	}
@@ -131,13 +144,16 @@ func (s *ManagedConnectionService) ConnectionRotate(ctx context.Context, request
 	if err := p.requireLiveSSOProvider(ctx, input); err != nil {
 		return ConnectionRotateResult{}, err
 	}
+	if err := p.requireCookieOriginalSession(input); err != nil {
+		return ConnectionRotateResult{}, err
+	}
 	if err := p.acceptCommand(input, request.Command); err != nil {
 		return ConnectionRotateResult{}, err
 	}
 	if err := p.execute(ctx, coordinator); err != nil {
 		return ConnectionRotateResult{}, err
 	}
-	if err := s.recheckManagedAdmin(ctx, request.Authentication, p.admin, p.view, "org:scim-write"); err != nil {
+	if err := p.recheckAdmin(ctx); err != nil {
 		return ConnectionRotateResult{}, err
 	}
 	mappings, err := decodeManagedMappings(input.Mappings, s.config.Limits)
@@ -151,16 +167,28 @@ func (s *ManagedConnectionService) ConnectionRotate(ctx context.Context, request
 	return ConnectionRotateResult{Connection: record, PreviousCredentialID: input.Previous.Credential, PreviousBearerDisposition: PreviousBearerRevoked, Bearer: p.bearer}, nil
 }
 
-func (s *ManagedConnectionService) managedRotationAdmin(ctx context.Context, request ConnectionRotatePreparationRequest) (managedAdmin, organization.View, error) {
+func (s *ManagedConnectionService) managedRotationAdmin(ctx context.Context, request ConnectionRotatePreparationRequest, cookie *managedCookieAuthority) (managedAdmin, organization.View, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return managedAdmin{}, organization.View{}, ErrInvalidConfiguration
 	}
 	if _, err := scim.ParseConnectionID(string(request.ConnectionID)); err != nil || request.ExpectedVersion == 0 || request.ExpectedVersion == math.MaxUint64 {
 		return managedAdmin{}, organization.View{}, identity.InvalidInputError{Field: "connection_version"}
 	}
-	admin, err := s.authenticateManagedAdmin(ctx, request.Authentication)
+	kind := session.CredentialBearer
+	if cookie != nil {
+		kind = session.CredentialCookie
+	}
+	admin, err := s.authenticateManagedAdminTransport(ctx, request.Authentication, kind)
 	if err != nil {
 		return managedAdmin{}, organization.View{}, err
+	}
+	if cookie != nil {
+		if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
+			return managedAdmin{}, organization.View{}, err
+		}
+		if err := cookie.requireCurrent(admin); err != nil {
+			return managedAdmin{}, organization.View{}, err
+		}
 	}
 	var org organization.ID
 	if err := s.pool.Raw().QueryRow(ctx, managedConnectionOrganizationSQL, string(admin.tenant), string(request.ConnectionID)).Scan(&org); err != nil {
