@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retire an exact provider-managed connection in borrowed SSO deletion Work.
+  Revoke its bearer without removing directory data or original history.
+
 - Apply the persisted RemoveMembership policy when a managed User Patch makes
   its projection inactive. Retire only the exact current source atomically;
   retain the ordinary response, original replay and independent grants.

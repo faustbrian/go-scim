@@ -64,6 +64,24 @@ configured version-one credentials, install HTTP routes, or enable other
 connection lifecycle operations. No new SCIM migration is required; the existing
 kernel request-key/prepared-input histories must already be installed.
 
+#### Retire a managed connection during enterprise provider deletion
+
+The SSO deletion owner selects
+`SSOProviderDeletionConnectionRetirementOperation` and its descriptor in the
+existing native coordinator. It binds the original cascade and generation,
+the exact managed connection scope, and its expected version. After native
+identity/session authorization and the current provider/cascade fence, call
+`RetireSSOProviderConnection` in that command's Apply Work and
+`RequireSSOProviderConnectionRetirement` at the final commit check. Propagate
+every error to abort; the adapter does not own a transaction or journal.
+
+The exact active connection becomes revoked at the next version. Its old
+bearer no longer authorizes provisioning. Digested credentials, the original
+command history, mappings, Users, Groups and memberships are retained. An
+unknown result must be recovered from the original native command, not from
+the connection's current state. This adapter retires one connection; it does
+not scan the provider, close the SCIM consumer or attest remote-system cleanup.
+
 For an explicit admitted read, select `ExecuteManagedAdmittedRead` with that
 issued bearer, the exact tenant and a nonnil `scim.ProtocolAdmission` gate.
 Only User Get and List are selected. The gate runs once after current native
