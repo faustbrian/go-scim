@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retain ordered SCIM provider-deletion progress across restarts. Advance only
+  past confirmed retired connections and recover the original batch by command.
+
 - Optionally fence new SCIM connection inserts for a deleted enterprise
   provider at the shared PostgreSQL boundary. Cover older configured and
   managed writers without changing existing connections.

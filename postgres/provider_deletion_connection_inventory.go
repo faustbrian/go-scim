@@ -67,6 +67,17 @@ func (s *ManagedConnectionService) ListSSOProviderConnectionInventory(ctx contex
 	if err != nil {
 		return nil, identity.UnavailableError{}
 	}
+	return readSSOProviderConnectionInventoryRows(ctx, rows, after, limit)
+}
+
+type connectionInventoryRows interface {
+	Next() bool
+	Scan(...any) error
+	Close()
+	Err() error
+}
+
+func readSSOProviderConnectionInventoryRows(ctx context.Context, rows connectionInventoryRows, after string, limit uint16) ([]SSOProviderConnectionInventoryTarget, error) {
 	defer rows.Close()
 
 	targets := make([]SSOProviderConnectionInventoryTarget, 0, limit)
@@ -84,7 +95,8 @@ func (s *ManagedConnectionService) ListSSOProviderConnectionInventory(ctx contex
 				return nil, identity.UnavailableError{}
 			}
 		}
-		target.Version, err = strconv.ParseUint(version, 10, 64)
+		parsed, err := strconv.ParseUint(version, 10, 64)
+		target.Version = parsed
 		if err != nil || target.Version == 0 || strconv.FormatUint(target.Version, 10) != version {
 			return nil, identity.UnavailableError{}
 		}

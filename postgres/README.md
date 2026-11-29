@@ -83,7 +83,9 @@ binaries. It serializes new connection admission with the organization row
 used for deletion and rejects only new addresses for that exact deleted source.
 Existing connections are unchanged; keep the guard installed on application
 rollback. This guard does not replace runtime bearer denial or settle existing
-connections.
+connections. The database guard runs with the connection writer's privileges;
+that role must be able to read the exact organization and source rows and take
+the retained organization lock.
 
 The SSO deletion owner selects
 `SSOProviderDeletionConnectionRetirementOperation` and its descriptor in the
@@ -107,9 +109,20 @@ For bounded provider-wide discovery, `ListSSOProviderConnectionInventory` on the
 selected service reads at most 64 connections using the existing primary key.
 Start with an empty ID, then pass the last returned ID to continue. Retired and
 active rows keep their addresses; active configured rows remain visible as
-unmanaged and must not count as settled. The inventory query needs no new index. The
-SSO owner must retain progress from the beginning and validate completion
-under the original deletion command; an empty page is not proof of retirement.
+unmanaged and must not count as settled. This detached discovery query adds no
+index or durable progress; an empty page alone does not prove retirement.
+
+For durable progress, install `SSOProviderConnectionSettlementMigrationSource`
+in addition to the admission fence. The authorized SSO owner can observe the
+next page from the stored cursor and retire active managed connections through
+the exact retirement command above. In the registered settlement command's
+borrowed Work, call `AdvanceSSOProviderConnectionSettlement`, then
+`RequireSSOProviderConnectionSettlement` for its final fence. Progress never
+crosses an active connection. A full page needs another batch before exhaustion
+can be asserted. The existing coordinator owns commit and recovery; once it
+proves commitment, read the original revision by command ID rather than the
+latest cursor. The SCIM store supplies progress only; the provider owner must
+separately check it before signing an acknowledgement.
 
 For an explicit admitted read, select `ExecuteManagedAdmittedRead` with that
 issued bearer, the exact tenant and a nonnil `scim.ProtocolAdmission` gate.
