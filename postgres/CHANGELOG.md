@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add UserSearch-only managed admission with the actual issued bearer, exact
+  tenant and private configured client. Run one quota gate after existing
+  SearchRequest/current-authority validation and before the scoped primary
+  snapshot; preserve query, deadline, denial and disclosure semantics without
+  new SQL or changes to ordinary provisioning or admitted Get/List.
+
 - Add opt-in `ManagedConnectionCookieRotator` with current native cookie and
   stored synchronizer admission before server-owned preparation, execution and
   recovery. Fence the frozen original session in Apply/final Work; keep the

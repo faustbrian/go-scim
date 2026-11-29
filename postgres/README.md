@@ -245,6 +245,18 @@ honor its context and retain no invocation or detached work. Ordinary managed
 provisioning stays unchanged; this adds neither a quota engine nor HTTP routes,
 search, discovery, Groups or writes to the admitted selection.
 
+`ExecuteManagedAdmittedUserSearch(ctx, tenant, request, gate)` separately selects
+only UserSearch for the actual issued bearer and exact tenant. Existing bounded
+SearchRequest parsing, current native bearer/operation authority and query
+validation precede the required gate's one invocation. It receives the same
+private configured service-account client and tenant before any User resource
+read or disclosure. Root original deadlines, redacted denials/retry metadata,
+descendant-context reentry and final disclosure fences remain in force. The
+existing complete scoped primary snapshot and root filter/sort/page/projection
+semantics are reused without new SQL, query translation, migration or storage.
+Ordinary provisioning and admitted Get/List remain unchanged; mixed/Group search,
+HTTP routes, quota composition and writes are not selected.
+
 `ExecuteManagedAdmittedGroupRead(ctx, tenant, request, maximumMembers, gate)`
 separately selects only Group Get and List for an actual issued managed bearer
 in the exact tenant. `maximumMembers` is trusted deployment composition, not
