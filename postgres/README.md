@@ -73,6 +73,23 @@ the trusted tenant host and exact Origin before invoking it.
 authority for quota attribution; it does not authorize deletion. An exact
 retry requires the same current original session and cannot switch to bearer.
 
+For an operator-owned cleanup worker using the Bulk profile, apply
+`ConnectionDeletionBulkInventoryMigrationSource` after the Bulk graph and
+connection-deletion histories. Build its index on a dedicated connection
+with a short connection-level lock timeout. Verify the index is valid
+before enabling `ObserveConnectionDeletionBulk`. If the build is interrupted,
+inspect the exact index and explicitly drop an invalid build concurrently
+before retrying; do not drop the native deletion or Bulk histories on code
+rollback.
+
+The observer requires an already authenticated, trusted cleanup caller and
+the exact admitted connection, cascade ID/generation, aggregate version and
+trigger event. It pages retained Bulk parent IDs without using the revoked
+provisioning bearer or returning payloads. A parent is incomplete when any
+child is not terminal. An empty page covers only the requested suffix in that
+observation; it is not a cleanup acknowledgement or proof that any data can
+be erased. Missing Bulk storage or its index returns unavailable, not empty.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Observe retained Bulk work for one exact pending deletion generation using
+  a bounded parent-key page and a concurrently installed scope index. The
+  observation neither advances the cascade nor authorizes erasure.
+
 - Opt into managed connection deletion with a current cookie session and the
   named stored synchronizer. Fence the original session in the same Work and
   preserve the original pending result without permitting bearer recovery.
