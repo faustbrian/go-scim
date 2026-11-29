@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Verify the retained managed SCIM remove-membership policy for an exact
+  revoked connection and User inside SSO provider-deletion Work.
+
 - Retain ordered SCIM provider-deletion progress across restarts. Advance only
   past confirmed retired connections and recover the original batch by command.
 

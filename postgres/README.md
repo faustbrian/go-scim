@@ -124,6 +124,15 @@ proves commitment, read the original revision by command ID rather than the
 latest cursor. The SCIM store supplies progress only; the provider owner must
 separately check it before signing an acknowledgement.
 
+`RequireSSOProviderDeletionManagedMembershipRemovalPolicy` lets an authorized
+SSO deletion command check the original managed source before a separate
+organization-owned membership withdrawal. Bind the revoked connection version,
+retained SCIM User generation and user ID, and exact member incarnation and
+contribution version. Call inside original Work after taking the canonical
+identity and organization locks, and again in the final fence. Missing or
+configured-only connections and missing or rebound User rows do not prove the
+retained remove-membership policy. This call changes no resources or access.
+
 For an explicit admitted read, select `ExecuteManagedAdmittedRead` with that
 issued bearer, the exact tenant and a nonnil `scim.ProtocolAdmission` gate.
 Only User Get and List are selected. The gate runs once after current native
