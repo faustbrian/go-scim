@@ -43,6 +43,29 @@ its bearer once; retry, Get and List return only the safe record. Keep the
 bearer with the exact directory provider and use it with
 `ExecuteManagedProvisioning` for User Create, Get, List and conditional Delete.
 
+Call `ConnectionUpdate` with the exact organization, provider, connection ID,
+expected version, selected mappings, `RemoveMembership` policy and required
+idempotency key. A fresh native administrator session with explicit
+`org:scim-write` is required. The supported profile retains `userName` and can
+enable or disable optional `displayName`; mapping order is normalized before
+key admission. Unsupported mappings or deprovisioning policies fail closed.
+
+The update atomically changes the managed mapping, next connection version
+and actual native provisioning profile with its protected audit and lifecycle
+event. The existing bearer ID, digest and expiry remain unchanged. Subsequent
+provisioning with that bearer uses the new mappings; existing identity fields,
+membership contributions, SCIM resources and siblings are not rewritten.
+Removing the mapping does not erase already provisioned display names.
+
+The result contains only the original redacted successor. Matching keyed
+retry, including recovery after a lost commit acknowledgement, returns that
+original version even after a later update. A changed supported mapping, scope
+or expected version with the same key conflicts. Unresolved outcomes stay
+reserved and cannot execute as a new command. Current fresh session and exact
+native authority are required for replay; changed or withdrawn original
+authority denies disclosure. The original short effect-authority deadline is
+never renewed by retry. No additional migration or dependency is required.
+
 For managed bearer rotation, call `PrepareConnectionRotate` with the current
 administrator authentication, connection ID and expected version, then retain
 its opaque `identity.Command`. Pass that exact command and the same target and

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add keyed managed `ConnectionUpdate` with fresh exact `org:scim-write`
+  authority, explicit scope/version and optional displayName mapping changes.
+  Preserve existing bearer custody and directory data; atomically advance the
+  actual provisioning profile, protected audit and lifecycle version, and
+  recover only the original redacted successor after uncertain commits.
+
 - Revoke one exact managed bearer through original server-command custody,
   fresh `org:scim-credentials` authority and the existing native Work. Compare
   token and connection version, preserve directory data and siblings, and
