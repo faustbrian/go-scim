@@ -43,6 +43,14 @@ its bearer once; retry, Get and List return only the safe record. Keep the
 bearer with the exact directory provider and use it with
 `ExecuteManagedProvisioning` for User Create, Get, List and conditional Delete.
 
+Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
+list/get catalog. Give it the same trusted Group member limit as the directory
+configuration. Both User and Group policies authorize the exact operation and
+the result retains the original connection and deadline. Structurally valid
+unknown targets consume one admission and return not found only while the
+connection is still authorized. Catalog reads neither fetch directory resource
+payloads nor select ServiceProviderConfig or Bulk.
+
 Call `ConnectionUpdate` with the exact organization, provider, connection ID,
 expected version, selected mappings, `RemoveMembership` policy and required
 idempotency key. A fresh native administrator session with explicit

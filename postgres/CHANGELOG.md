@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Admit the managed Schema and ResourceType catalog with both resource policies
+  and current native authority before disclosure, without querying resource
+  payloads or changing directory state.
+
 - Opt into managed mixed root Search with dual native policy, one admission and
   one bounded PostgreSQL snapshot across Users and Groups.
 
