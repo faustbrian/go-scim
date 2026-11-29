@@ -273,6 +273,18 @@ version semantics retain their existing owners. This does not enable ordinary
 managed Group execution, Group search/writes/discovery, a quota engine, new SQL
 or HTTP routes; User admission and provisioning selections are unchanged.
 
+`ExecuteManagedAdmittedGroupSearch(ctx, tenant, request, maximumMembers, gate)`
+separately selects only GroupSearch for an actual issued current managed bearer
+and exact tenant. It uses the same trusted explicit member ceiling and existing
+Groups migration/store as Group reads. Bounded SearchRequest and Group query
+validation/current authority precede one required gate with the private
+configured client and tenant, before the existing scoped primary snapshot.
+The gate must honor its context, retain no invocation or detached work and
+invoke no protocol execution. Root original deadlines, redacted denials/retry
+metadata, reentry and final disclosure fences remain in force. No new SQL,
+migration, translation, HTTP route, mixed/User search or write is added;
+ordinary provisioning and admitted Group Get/List remain unchanged.
+
 `ExecuteManagedAdmittedGroupCreate(ctx, tenant, request, maximumMembers, gate)`
 separately selects only Group Create for the issued managed bearer and exact
 tenant. It uses the same trusted member ceiling and existing native Groups

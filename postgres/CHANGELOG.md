@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add explicit GroupSearch-only admission for an actual issued current managed
+  bearer and exact tenant, with the existing trusted member ceiling and private
+  configured client. Validate SearchRequest/Group query/current authority before
+  one gate and the scoped native snapshot; preserve original fences without new
+  SQL, migrations or changes to ordinary provisioning or admitted Group Get/List.
+
 - Add UserSearch-only managed admission with the actual issued bearer, exact
   tenant and private configured client. Run one quota gate after existing
   SearchRequest/current-authority validation and before the scoped primary
