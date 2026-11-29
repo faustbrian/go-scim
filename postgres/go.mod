@@ -9,14 +9,14 @@ require (
 	github.com/faustbrian/go-authorization/v3 v3.0.1-0.20261015052455-a55bbebb1060
 	github.com/faustbrian/go-clock v1.2.0
 	github.com/faustbrian/go-identity v0.0.0-20261123113741-94b876278a93
-	github.com/faustbrian/go-identity/postgres v0.0.0-20261128164840-54b1021096ee
+	github.com/faustbrian/go-identity/postgres v0.0.0-20261129222634-b44ff8413f67
 	github.com/faustbrian/go-identity/session v0.0.0-20261027053124-3051d2cd42b5
 	github.com/faustbrian/go-identity/session/postgres v0.0.0-20261027044816-80f08eb82bb9
 	github.com/faustbrian/go-migrations/v3 v3.1.1-0.20261015110643-ca105f265cfc
-	github.com/faustbrian/go-organization v0.0.0-20261122135635-30af6abd1547
+	github.com/faustbrian/go-organization v0.0.0-20261129043710-ed1c92858607
 	github.com/faustbrian/go-organization/postgres v0.0.0-20261129120742-f6cd678eebe9
 	github.com/faustbrian/go-postgres v1.1.1-0.20260912090843-61261695bcc7
-	github.com/faustbrian/go-scim v0.0.0-20261129215855-f4d86681a756
+	github.com/faustbrian/go-scim v0.0.0-20261129222027-eab57959ef74
 	github.com/faustbrian/go-secret-envelope/v2 v2.0.1
 	github.com/faustbrian/go-transactional-outbox/postgres/identity v0.0.0-20261026011803-e03d6969b19b
 	github.com/faustbrian/go-transactional-outbox/v2 v2.1.1-0.20261022172917-6ed5e0861542

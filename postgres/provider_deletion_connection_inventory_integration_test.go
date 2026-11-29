@@ -96,4 +96,20 @@ func TestSSOProviderConnectionInventoryFindsUnretiredExactConnections(t *testing
 		out[0].ConnectionID != configured.ConnectionID || !out[0].Active || out[0].Managed {
 		t.Fatal("preserve configured non-managed provider identities in inventory", err)
 	}
+	installManagedDeletionAdmissionFixture(t, f.nativeFixture)
+	deleted, err := selected.ConnectionDelete(f.ctx, ConnectionDeleteRequest{Authentication: f.admin, Selector: scim.ConnectionDeleteRequest{
+		ConnectionID: target.Connection.Scope().ProviderConnectionID, ExpectedVersion: 1,
+	}})
+	if err != nil || !deleted.Deletion.LocalAuthorityDenied {
+		t.Fatal("admit actual SCIM deletion for the retired managed connection", err)
+	}
+	pending, err := selected.ListSSOProviderConnectionInventory(f.ctx, scope, "", 64)
+	if err != nil || len(pending) != 2 || pending[0] != retained[0] ||
+		pending[1] != (SSOProviderConnectionInventoryTarget{ConnectionID: managed.ConnectionID, Version: 2, Active: true, Managed: true}) {
+		t.Fatal("SCIM deletion-pending target must retain its exact unresolved inventory position", err)
+	}
+	prefix, err := settledSSOProviderConnectionPrefix(SSOProviderConnectionSettlementProgress{}, pending, 64, cmd)
+	if err != nil || prefix.SettledCount != 1 || prefix.After != pending[0].ConnectionID || prefix.Exhausted {
+		t.Fatal("provider settlement must keep the proved prefix without settling pending SCIM cleanup", err)
+	}
 }

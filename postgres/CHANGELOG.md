@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Admit exact managed connection deletion with fresh administrator authority.
+  Deny the bearer atomically with the original pending cascade and required
+  audit and event, without removing directory or organization records.
+  Keep pending targets unresolved in provider retirement inventory.
+
 - Add forward-only managed connection deletion admission storage and a distinct
   pending connection state. Installing the history changes no existing record
   and does not enable a deletion executor.

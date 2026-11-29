@@ -53,7 +53,7 @@ func captureManagedCreateAuthority(ctx context.Context, source *Service, admin m
 	start := time.Now().UTC()
 	c := source.config()
 	binding := identity.CommandBinding{TenantID: admin.tenant, UserID: admin.user, ActorID: identity.ActorID(admin.user), ActorKind: authorization.SubjectUser}
-	directory, credential, policy, fingerprint, err := managedCreateSessionAuthority(source, admin, binding, start)
+	directory, credential, policy, fingerprint, err := managedWriteSessionAuthority(c, admin, binding, start)
 	if err != nil {
 		return managedCreateAuthority{}, err
 	}
@@ -130,7 +130,7 @@ func requireManagedCreateAuthority(ctx context.Context, w kernel.Work, owner ker
 	if expected.ValidUntil.After(expected.ReadStartedAt.Add(20*time.Second)) || expected.ValidUntil.After(expected.SessionValidUntil) || expected.ValidUntil.After(expected.Organization.ValidUntil) {
 		return identity.ForbiddenError{}
 	}
-	directory, credential, policy, fingerprint, err := managedCreateSessionAuthority(source, admin, binding, now)
+	directory, credential, policy, fingerprint, err := managedWriteSessionAuthority(c, admin, binding, now)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ func requireManagedCreateAuthority(ctx context.Context, w kernel.Work, owner ker
 	return nil
 }
 
-func managedCreateSessionAuthority(source *Service, admin managedAdmin, binding identity.CommandBinding, now time.Time) (kernel.DirectoryAuthorityAdmission, kernel.CredentialAdmission, kernel.UserAuthorizationAdmission, [32]byte, error) {
+func managedWriteSessionAuthority(c Config, admin managedAdmin, binding identity.CommandBinding, now time.Time) (kernel.DirectoryAuthorityAdmission, kernel.CredentialAdmission, kernel.UserAuthorizationAdmission, [32]byte, error) {
 	deny := func() (kernel.DirectoryAuthorityAdmission, kernel.CredentialAdmission, kernel.UserAuthorizationAdmission, [32]byte, error) {
 		return kernel.DirectoryAuthorityAdmission{}, kernel.CredentialAdmission{}, kernel.UserAuthorizationAdmission{}, [32]byte{}, identity.ForbiddenError{}
 	}
@@ -184,7 +184,6 @@ func managedCreateSessionAuthority(source *Service, admin managedAdmin, binding 
 	if err != nil || spec != admin.spec || spec.TenantID != admin.tenant || spec.UserID != admin.user || binding.TenantID != admin.tenant || binding.UserID != admin.user || binding.ActorID != identity.ActorID(admin.user) || binding.ActorKind != authorization.SubjectUser {
 		return deny()
 	}
-	c := source.config()
 	// This selected write profile deliberately shares deployment/user-policy
 	// namespace with provisioning. Other authentication profiles fail through
 	// the session owner rather than silently dropping factor or organization.

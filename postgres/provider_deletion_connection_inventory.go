@@ -32,7 +32,8 @@ type SSOProviderConnectionInventoryTarget struct {
 	ConnectionID string
 	// Version is the observed version; mutations must recheck it.
 	Version uint64
-	// Active means the connection still requires a local disposition.
+	// Active means the connection still requires a local disposition. It is
+	// not bearer liveness: a pending SCIM deletion is unresolved too.
 	Active bool
 	// Managed is false for a configured connection that this retirement
 	// adapter cannot mutate. It is not an absence indication.
@@ -101,7 +102,9 @@ func readSSOProviderConnectionInventoryRows(ctx context.Context, rows connection
 			return nil, identity.UnavailableError{}
 		}
 		switch state {
-		case "active":
+		case "active", "deletion-pending":
+			// Hold the settlement cursor here even though SCIM already denies
+			// provisioning; this inventory cannot acknowledge another cascade.
 			target.Active = true
 		case "revoked", "deleted":
 		default:

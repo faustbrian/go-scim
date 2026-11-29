@@ -49,8 +49,21 @@ versions after `ManagedConnectionsMigrationSource`: create empty admission
 storage, expand the state check without scanning rows, then validate it in a
 separate transaction. The migration uses a bounded lock wait and no backfill.
 Keep the history on code rollback so previously admitted denial and cascade
-records are not lost. Do not enable a deletion writer before the history and
-the updated compatibility set are installed.
+records are not lost. Append `ManagedConnectionDeletionHoldMigrationSource`
+so the stored hold observation can be unassessed rather than invented.
+Do not enable a deletion writer before this history and the updated
+compatibility set are installed.
+
+After installing the history, `ConnectionDelete` accepts a fresh native
+administrator session, `org:scim-write`, and a `scim.ConnectionDeleteRequest`
+with the exact connection ID and expected version. A successful call denies
+only that connection's bearer and provisioning authority, advances its version,
+and returns the generation-one pending cascade. Same-input retries recover the
+original result through the existing command journal; no caller key, replacement
+cascade, or successful result for an unresolved commit is accepted. Pending
+admission does not delete users, memberships or mappings. An unassessed legal
+hold never permits erasure. Terminal cleanup and HTTP composition are separate
+features.
 
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory

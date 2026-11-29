@@ -191,6 +191,18 @@ func applyManagedDeletionFixtureMigration(t *testing.T, f *nativeFixture, step m
 	}
 }
 
+func installManagedDeletionAdmissionFixture(t *testing.T, f *nativeFixture) {
+	t.Helper()
+	for _, step := range managedDeletionFixtureMigrations(t, f) {
+		applyManagedDeletionFixtureMigration(t, f, step)
+	}
+	steps, err := (ManagedConnectionDeletionHoldMigrationSource{Version: 46}).Load(f.ctx)
+	if err != nil || len(steps) != 1 {
+		t.Fatal("load unassessed hold migration", err)
+	}
+	applyManagedDeletionFixtureMigration(t, f, steps[0])
+}
+
 func seedManagedDeletionMigrationConnection(t *testing.T, f *nativeFixture) {
 	t.Helper()
 	if _, err := f.pool.Raw().Exec(f.ctx, `INSERT INTO organization.organizations
