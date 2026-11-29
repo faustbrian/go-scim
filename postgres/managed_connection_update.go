@@ -11,6 +11,7 @@ import (
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	"github.com/faustbrian/go-identity/session"
 	organization "github.com/faustbrian/go-organization"
 	scim "github.com/faustbrian/go-scim"
 )
@@ -42,6 +43,10 @@ type ConnectionUpdateResult = scim.ConnectionUpdateResult
 // identities, membership contributions, tokens and sibling connections are not
 // changed. The pool and authentication are borrowed for this bounded call.
 func (s *ManagedConnectionService) ConnectionUpdate(ctx context.Context, request ConnectionUpdateRequest) (ConnectionUpdateResult, error) {
+	return s.connectionUpdate(ctx, request, nil)
+}
+
+func (s *ManagedConnectionService) connectionUpdate(ctx context.Context, request ConnectionUpdateRequest, cookie *managedUpdateCookieAuthority) (ConnectionUpdateResult, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return ConnectionUpdateResult{}, ErrInvalidConfiguration
 	}
@@ -70,18 +75,27 @@ func (s *ManagedConnectionService) ConnectionUpdate(ctx context.Context, request
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	admin, err := s.authenticateManagedAdmin(ctx, request.Authentication)
+	kind := session.CredentialBearer
+	if cookie != nil {
+		kind = session.CredentialCookie
+	}
+	admin, err := s.authenticateManagedAdminTransport(ctx, request.Authentication, kind)
 	if err != nil {
 		return ConnectionUpdateResult{}, err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
 		return ConnectionUpdateResult{}, err
 	}
+	if cookie != nil {
+		if err := cookie.requireCurrent(admin); err != nil {
+			return ConnectionUpdateResult{}, err
+		}
+	}
 	view, err := s.authorizeManagedAdmin(ctx, admin, request.OrganizationID, "org:scim-write")
 	if err != nil {
 		return ConnectionUpdateResult{}, err
 	}
-	p := &managedUpdatePhase{service: s, writer: writer, request: request, admin: admin, view: view, mappings: mappings}
+	p := &managedUpdatePhase{service: s, writer: writer, request: request, admin: admin, view: view, mappings: mappings, cookie: cookie}
 	coordinator, err := p.compose()
 	if err != nil {
 		return ConnectionUpdateResult{}, identity.UnavailableError{}
@@ -124,7 +138,7 @@ func (s *ManagedConnectionService) ConnectionUpdate(ctx context.Context, request
 	if err != nil {
 		return ConnectionUpdateResult{}, err
 	}
-	if err := s.recheckManagedAdmin(ctx, request.Authentication, admin, view, "org:scim-write"); err != nil {
+	if err := s.recheckManagedAdminTransport(ctx, request.Authentication, admin, view, "org:scim-write", kind); err != nil {
 		return ConnectionUpdateResult{}, err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
@@ -142,7 +156,7 @@ func (s *ManagedConnectionService) ConnectionUpdate(ctx context.Context, request
 
 func (p *managedUpdatePhase) intent() (identity.RequestIntent, error) {
 	digest := sha256.Sum256(p.mappings)
-	return identity.NewRequestIntent([]identity.FeatureField{
+	fields := []identity.FeatureField{
 		{Name: "organization", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.request.OrganizationID)}},
 		{Name: "provider", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.request.ProviderID)}},
 		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.request.ConnectionID)}},
@@ -150,5 +164,11 @@ func (p *managedUpdatePhase) intent() (identity.RequestIntent, error) {
 		{Name: "mapping", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: digest[:]}},
 		{Name: "deprovision-policy", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: managedRemoveMembership}},
 		{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: p.writer.config.Provisioning.ConfigurationID}},
-	})
+	}
+	// Absence preserves the existing bearer intent's exact canonical bytes.
+	// Cookie custody must not recover an original admitted over bearer transport.
+	if p.cookie != nil {
+		fields = append(fields, identity.FeatureField{Name: "transport", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "cookie"}})
+	}
+	return identity.NewRequestIntent(fields)
 }

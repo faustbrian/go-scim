@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in `ManagedConnectionCookieUpdater` for mapping updates with native
+  cookie-mode synchronizer admission, a pre-quota actor check, original-Work
+  Apply/final session fences and transport-distinct keyed intent. Existing
+  bearer APIs, original input serialization and provisioning custody remain
+  unchanged; no new storage or migration is introduced.
+
 - Add keyed managed `ConnectionUpdate` with fresh exact `org:scim-write`
   authority, explicit scope/version and optional displayName mapping changes.
   Preserve existing bearer custody and directory data; atomically advance the

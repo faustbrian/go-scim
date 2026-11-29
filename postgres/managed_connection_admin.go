@@ -20,6 +20,10 @@ type managedAdmin struct {
 }
 
 func (s *ManagedConnectionService) authenticateManagedAdmin(ctx context.Context, auth organization.Authentication) (managedAdmin, error) {
+	return s.authenticateManagedAdminTransport(ctx, auth, session.CredentialBearer)
+}
+
+func (s *ManagedConnectionService) authenticateManagedAdminTransport(ctx context.Context, auth organization.Authentication, kind session.CredentialKind) (managedAdmin, error) {
 	if _, err := identity.ParseSubjectID(string(auth.TenantID)); err != nil {
 		return managedAdmin{}, identity.InvalidInputError{Field: "tenant_id"}
 	}
@@ -27,7 +31,7 @@ func (s *ManagedConnectionService) authenticateManagedAdmin(ctx context.Context,
 	if err != nil {
 		return managedAdmin{}, identity.ForbiddenError{}
 	}
-	credential, err := session.NewCredential(session.CredentialBearer, token)
+	credential, err := session.NewCredential(kind, token)
 	if err != nil {
 		return managedAdmin{}, identity.ForbiddenError{}
 	}
@@ -102,13 +106,24 @@ func (s *ManagedConnectionService) authorizeManagedAdmin(ctx context.Context, ac
 }
 
 func (s *ManagedConnectionService) recheckManagedAdmin(ctx context.Context, auth organization.Authentication, first managedAdmin, view organization.View, action authorization.Action) error {
-	current, err := s.authenticateManagedAdmin(ctx, auth)
+	return s.recheckManagedAdminTransport(ctx, auth, first, view, action, session.CredentialBearer)
+}
+
+func (s *ManagedConnectionService) recheckManagedAdminTransport(ctx context.Context, auth organization.Authentication, first managedAdmin, view organization.View, action authorization.Action, kind session.CredentialKind) error {
+	current, err := s.authenticateManagedAdminTransport(ctx, auth, kind)
 	if err != nil {
 		return err
 	}
 	a, b := first.spec, current.spec
 	if first.tenant != current.tenant || first.user != current.user || a.SessionID != b.SessionID || a.FamilyID != b.FamilyID || a.Version != b.Version || a.FamilyVersion != b.FamilyVersion {
 		return identity.ForbiddenError{}
+	}
+	if kind == session.CredentialCookie {
+		original, originalErr := managedCreateSessionFingerprint(first.session.Session)
+		latest, latestErr := managedCreateSessionFingerprint(current.session.Session)
+		if originalErr != nil || latestErr != nil || original != latest {
+			return identity.ForbiddenError{}
+		}
 	}
 	latest, err := s.authorizeManagedAdmin(ctx, current, view.Organization.ID, action)
 	if err != nil {

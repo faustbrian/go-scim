@@ -8,6 +8,7 @@ import (
 
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 )
 
 func (p *managedUpdatePhase) execute(ctx context.Context, coordinator *kernel.Coordinator) error {
@@ -90,6 +91,15 @@ func (p *managedUpdatePhase) CheckFeatureCommit(ctx context.Context, work kernel
 	}
 	if err := requireManagedCreateAuthority(ctx, work, p, p.source, p.writer.config.SessionStorage, p.input.Authority, p.admin); err != nil {
 		return err
+	}
+	if p.cookie != nil {
+		// The original fingerprint has just been checked and the existing native
+		// directory/user/session/organization locks are already held by this Work.
+		// Rechecking the same session introduces no new lock-order edge and never
+		// substitutes a retry's newer record for the command-frozen original.
+		if err := sessionpg.RequireCSRF(ctx, work, p.writer.config.SessionStorage, p.admin.session.Session, p.cookie.token, p.cookie.key); err != nil {
+			return err
+		}
 	}
 	// This is the existing rotation/revocation lock order: the native owners
 	// above, then the connection, then its mapping projection. Provisioning

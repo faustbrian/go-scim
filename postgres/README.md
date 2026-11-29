@@ -66,6 +66,21 @@ native authority are required for replay; changed or withdrawn original
 authority denies disclosure. The original short effect-authority deadline is
 never renewed by retry. No additional migration or dependency is required.
 
+For a canonical public HTTPS cookie endpoint, explicitly compose
+`NewManagedConnectionCookieUpdater(service, retainedCSRFKeys)` and call
+`ConnectionUpdateCookie` with the same request and the submitted synchronizer.
+The adapter snapshots 1..64 unique positive key versions and selects only the
+version named by the current native cookie session. Wrong, missing or stale
+synchronizers fail before original key admission or recovery; Apply and final
+commit fence the exact original session inside the existing Work. The cookie
+intent is distinct, so the same actor and raw key cannot cross-recover bearer
+and cookie updates. `ConnectionUpdateCookieRateActor` performs the same current
+cookie/freshness/synchronizer admission without target or journal IO for a
+transport-owned pre-quota check; it grants no organization permission. Configure
+the existing session CSRF migration before cookie issuance. Host, HTTPS, origin
+and cookie policy remain HTTP responsibilities. Other managed operations and
+the existing bearer request and sealed-input formats are unchanged.
+
 For managed bearer rotation, call `PrepareConnectionRotate` with the current
 administrator authentication, connection ID and expected version, then retain
 its opaque `identity.Command`. Pass that exact command and the same target and

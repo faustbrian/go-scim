@@ -50,6 +50,7 @@ type managedUpdatePhase struct {
 	prepared       identity.CommandID
 	applied        bool
 	preparationErr error
+	cookie         *managedUpdateCookieAuthority
 }
 
 func (*managedUpdatePhase) Descriptor() kernel.ContributorDescriptor {
