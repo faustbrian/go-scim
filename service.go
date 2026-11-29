@@ -172,7 +172,7 @@ func (s *protocolService) executeWithUsersAdmission(parent context.Context, r Re
 			if r.ResourceID != "" {
 				return Response{}, failure(400, "invalidValue")
 			}
-			out, err = s.rootSearch.search(ctx, c, q)
+			out, err = s.rootSearch.search(ctx, c, q, admit)
 			break
 		}
 		p, e := s.planQuery(q)

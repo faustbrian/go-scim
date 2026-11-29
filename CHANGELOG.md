@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add explicit combined root Search admission after current authority and typed
+  mixed query planning, before one scoped RootSnapshotter read. Preserve global
+  filter/sort/page/projection semantics, original deadlines, redacted denials and
+  descendant reentry/disclosure fences; ordinary and typed selections are unchanged.
+
 - Add explicit GroupSearch-only admission after bounded SearchRequest and Group
   query validation/current authority, before the scoped Group snapshot. Preserve
   projection, original deadlines, redacted denials and descendant reentry/final

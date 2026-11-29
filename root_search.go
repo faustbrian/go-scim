@@ -85,11 +85,16 @@ func (r *rootSearchProfile) resolvePath(raw string, local []Attribute) (attribut
 	return attributePath{}, failure(400, "invalidPath")
 }
 
-func (r *rootSearchProfile) search(ctx context.Context, connection Connection, query Query) (Response, error) {
+func (r *rootSearchProfile) search(ctx context.Context, connection Connection, query Query, admit func(context.Context) *Error) (Response, error) {
 	service := r.users
 	plan, err := service.planResolvedQuery(query, r.resolvePath)
 	if err != nil {
 		return Response{}, err
+	}
+	if admit != nil {
+		if denial := service.admitUsersOperation(ctx, connection, admit); denial != nil {
+			return Response{}, denial
+		}
 	}
 	readCtx, cancel, err := service.authorityContext(ctx, connection)
 	if err != nil {

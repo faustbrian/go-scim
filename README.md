@@ -104,6 +104,17 @@ projection and exact pagination; it never stitches separate store snapshots.
 Configurations without that read owner retain 501. See the
 [root snapshot contract](docs/combined-profile.md#one-mixed-resource-root-snapshot).
 
+`CombinedService.ExecuteAdmittedSearch(ctx, request, gate)` separately selects
+only root `Search`. Current bearer/operation authority, bounded SearchRequest
+decoding and the existing typed mixed query plan precede its required gate,
+invoked once before the single scoped `RootSnapshotter` read. The same original
+deadlines, redacted denial/retry rules, descendant-context reentry and final
+disclosure fences apply, including invalid calls here from the gate. The gate
+must honor its context, retain no invocation or detached work and invoke no
+protocol execution. It does not compose admitted User/Group searches or add a
+native store, HTTP route, discovery or write. A missing root read owner retains
+501; ordinary execution and typed admission selections remain unchanged.
+
 Bulk, password/credential writes and connection lifecycle operations remain
 unimplemented. Groups are absent from the Users service's ResourceTypes; ServiceProviderConfig
 advertises Bulk and change-password as unsupported. Every password or
