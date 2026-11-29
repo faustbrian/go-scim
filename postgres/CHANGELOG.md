@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Revoke one exact managed bearer through original server-command custody,
+  fresh `org:scim-credentials` authority and the existing native Work. Compare
+  token and connection version, preserve directory data and siblings, and
+  recover only the original no-secret result after an uncertain commit.
+- Add `TokenID()` to original create/rotate results without changing their
+  field layouts; metadata-only recovery retains no bearer or token locator.
+
 - Check the retained managed SCIM policy for a separate provider-deletion
   command that retires one non-final membership source.
 

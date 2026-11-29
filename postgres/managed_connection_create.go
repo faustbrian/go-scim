@@ -107,6 +107,18 @@ type ConnectionCreateResult struct {
 	Bearer     authentication.BearerCredential
 }
 
+// TokenID returns the nonsecret identity of this invocation's issued bearer.
+// Retain it with the connection version to request exact token revocation.
+// Metadata-only replay, zero and malformed results return zero; this method is
+// not a current-token lookup and does not generate or reveal any material.
+func (r ConnectionCreateResult) TokenID() scim.TokenID {
+	connection, token, valid := parseManagedBearer(r.Bearer)
+	if !valid || connection != r.Connection.Scope().ProviderConnectionID {
+		return ""
+	}
+	return scim.TokenID(token)
+}
+
 // ConnectionCreate uses the existing kernel request-key and feature journal.
 // It never retains bearer plaintext, repeats effects or reveals on recovery.
 func (s *ManagedConnectionService) ConnectionCreate(ctx context.Context, request ConnectionCreateRequest) (ConnectionCreateResult, error) {

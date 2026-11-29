@@ -47,6 +47,17 @@ type ConnectionRotateResult struct {
 	Bearer                    authentication.BearerCredential
 }
 
+// TokenID returns the nonsecret identity of this invocation's successor bearer.
+// Retain it with the returned connection version for exact revocation. Recovery
+// has no bearer custody and returns zero; this is not a current-token lookup.
+func (r ConnectionRotateResult) TokenID() scim.TokenID {
+	connection, token, valid := parseManagedBearer(r.Bearer)
+	if !valid || connection != r.Connection.Scope().ProviderConnectionID {
+		return ""
+	}
+	return scim.TokenID(token)
+}
+
 // PrepareConnectionRotate authenticates and retains one immutable original in
 // the existing canonical POST coordinator. It returns no bearer or permission
 // witness. Retry the same target/version to recover the same command; neither

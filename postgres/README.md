@@ -64,6 +64,36 @@ configured version-one credentials, install HTTP routes, or enable other
 connection lifecycle operations. No new SCIM migration is required; the existing
 kernel request-key/prepared-input histories must already be installed.
 
+For individual managed bearer revocation, retain the nonsecret `TokenID()`
+from the original `ConnectionCreateResult` or `ConnectionRotateResult` with its
+connection ID and version. These additive methods leave the existing result
+field layouts unchanged. Metadata-only recovery results return a zero token
+ID: they are not current-credential lookup APIs and cannot recreate lost bearer
+custody.
+
+Call `PrepareConnectionTokenRevoke` with current administrator authentication,
+the exact connection ID, expected version and token ID. Retain its opaque
+`identity.Command`, then supply that same selection and command to
+`ConnectionTokenRevoke`. Both calls require a currently authenticated, still
+fresh native administrator session and the distinct `org:scim-credentials`
+permission; `org:scim-write` is not a substitute. No caller idempotency key is
+accepted. Original authority is capped at 20 seconds and never renewed by
+preparation or retry. Identity, session, organization and scoped policy owners
+fence that original authority inside Apply and the final commit check.
+
+The exact current credential and connection version are compared under the
+same connection lock as rotation and native provisioning. A new commit changes
+only that credential's local state to revoked, advances the connection version,
+and atomically records its command, protected audit and lifecycle event. It
+returns `ConnectionTokenRevokeResult{Propagation: scim.Revoked}` with no bearer
+field. The same original command returns that original result on recovery,
+including after a lost COMMIT acknowledgement; an unresolved outcome returns
+an error and no result. It cannot revoke a concurrently installed successor.
+Native revocation has no external propagation stage. It does not remove the
+connection, mappings, Users, Groups, organization contributions or sibling
+credentials, and does not select HTTP, SSO or connection deletion. No new
+migration is required.
+
 #### Retire a managed connection during enterprise provider deletion
 
 For the managed SSO profile, install the organization adapter's provider
