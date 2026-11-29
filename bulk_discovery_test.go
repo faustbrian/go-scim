@@ -83,3 +83,38 @@ func TestBulkServiceProviderConfigUsesSelectedPolicyAndExistingAuthority(t *test
 		t.Fatalf("failed authorization or invalid selection called the rate gate: %d attempts", attempts)
 	}
 }
+
+func TestBulkOnlyServiceProviderConfigAdvertisesExecutableCapabilities(t *testing.T) {
+	f := newProtocolFixture(t)
+	ctx := context.Background()
+	credential := authentication.NewBearerCredential("fixture-connection")
+	policy := scim.BulkPolicy{MaxOperations: 27, MaxPayloadBytes: 32768, MaxOperationBytes: 4096}
+	attempts := 0
+	gate := func(context.Context) *scim.Error { attempts++; return nil }
+
+	out, err := f.service.ReadServiceProviderConfigForBulkOnly(ctx, credential, policy, gate)
+	if err != nil || out.Status != 200 || out.ContentType != "application/scim+json" || attempts != 1 {
+		t.Fatal("authorized Bulk-only discovery must enter one admission", out.Status, attempts, err)
+	}
+	document := object(t, out.Body)
+	assertSchemas(t, document, "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig")
+	for name, want := range map[string]bool{"bulk": true, "patch": true, "etag": true, "filter": false, "sort": false, "changePassword": false} {
+		if document[name].(map[string]any)["supported"] != want {
+			t.Errorf("Bulk-only %s support must be %t", name, want)
+		}
+	}
+	bulk := document["bulk"].(map[string]any)
+	if bulk["maxOperations"] != float64(policy.MaxOperations) || bulk["maxPayloadSize"] != float64(policy.MaxPayloadBytes) || document["filter"].(map[string]any)["maxResults"] != float64(2) {
+		t.Fatal("Bulk-only discovery lost the effective operation, decoded byte or page limit")
+	}
+
+	legacy, err := f.service.ReadServiceProviderConfigWithBulk(ctx, credential, policy, nil)
+	if err != nil || object(t, legacy.Body)["filter"].(map[string]any)["supported"] != true || object(t, legacy.Body)["sort"].(map[string]any)["supported"] != true {
+		t.Fatal("explicit Bulk-only discovery changed the existing combined-profile API", err)
+	}
+	out, err = f.service.ReadServiceProviderConfigForBulkOnly(ctx, authentication.NewBearerCredential("unknown-fixture"), policy, gate)
+	assertProtocolError(t, out, err, 401, "")
+	if attempts != 1 {
+		t.Fatal("unknown bearer consumed Bulk-only admission")
+	}
+}

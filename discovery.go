@@ -8,8 +8,9 @@ import (
 )
 
 type bulkDiscoverySelection struct {
-	policy BulkPolicy
-	admit  func(context.Context) *Error
+	policy   BulkPolicy
+	admit    func(context.Context) *Error
+	bulkOnly bool
 }
 
 // ReadServiceProviderConfigWithBulk renders discovery for an explicitly
@@ -21,14 +22,28 @@ type bulkDiscoverySelection struct {
 // for one synchronous call after current authentication and authorization and
 // before rendering. It must respect ctx and return nil to allow the read.
 func (s *UsersService) ReadServiceProviderConfigWithBulk(ctx context.Context, credential authentication.BearerCredential, policy BulkPolicy, admit func(context.Context) *Error) (Response, error) {
+	return s.readServiceProviderConfigWithBulk(ctx, credential, bulkDiscoverySelection{policy: policy, admit: admit})
+}
+
+// ReadServiceProviderConfigForBulkOnly describes a credential whose selected
+// protocol surface is Bulk and discovery. Versioned Bulk children support
+// PATCH and ETags but have no collection filtering or sorting. The effective
+// page and decoded Bulk limits still come from the same selected service and
+// executor. Authentication, authorization, bounds, and the optional borrowed
+// admission have the same semantics as ReadServiceProviderConfigWithBulk.
+func (s *UsersService) ReadServiceProviderConfigForBulkOnly(ctx context.Context, credential authentication.BearerCredential, policy BulkPolicy, admit func(context.Context) *Error) (Response, error) {
+	return s.readServiceProviderConfigWithBulk(ctx, credential, bulkDiscoverySelection{policy: policy, admit: admit, bulkOnly: true})
+}
+
+func (s *UsersService) readServiceProviderConfigWithBulk(ctx context.Context, credential authentication.BearerCredential, selection bulkDiscoverySelection) (Response, error) {
 	if s == nil || s.service == nil {
 		return Response{}, failure(503, "")
 	}
-	if !policy.valid() {
+	if !selection.policy.valid() {
 		return Response{}, failure(400, "invalidValue")
 	}
 	selected := *s.service
-	selected.bulkDiscovery = bulkDiscoverySelection{policy: policy, admit: admit}
+	selected.bulkDiscovery = selection
 	return selected.execute(ctx, Request{Operation: ServiceProviderConfig, Credential: credential})
 }
 
@@ -83,7 +98,7 @@ func (s *protocolService) discovery(op Operation, id string) (any, error) {
 }
 
 func (s *protocolService) serviceProviderConfig() map[string]any {
-	patch, query, etag := true, true, true
+	patch, query, etag := true, !s.bulkDiscovery.bulkOnly, true
 	bulk := s.bulkDiscovery.policy
 	if profile := s.providerCapabilities; profile.selected {
 		patch, query, etag = profile.SupportsPatch(), profile.SupportsFilterAndSort(), profile.SupportsETag()

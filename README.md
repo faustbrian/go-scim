@@ -402,7 +402,11 @@ resources, establish their existence or grant execution authority.
 Ordinary discovery continues to report Bulk as unsupported. A composition
 with a native Bulk executor can use `BulkRequest` for borrowed request custody
 and the authorized `ReadServiceProviderConfigWithBulk` read with that exact
-executor's effective connection policy. Neither API enables an HTTP route.
+executor's effective connection policy. Use
+`ReadServiceProviderConfigForBulkOnly` when that credential has only Bulk and
+discovery, so the document does not promise collection filtering or sorting.
+Bulk child PATCH/ETags and the effective page and Bulk limits are preserved.
+These APIs do not enable HTTP routes.
 The combined service dispatches Group operations only to GroupStore/GroupMapper
 and User operations only to Store/Mapper. Combined root search requires the
 explicit single mixed-resource snapshot owner and otherwise fails closed rather

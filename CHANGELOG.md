@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Describe the explicit Bulk-only profile without advertising filter or sort
+  support. Preserve supported Bulk child PATCH/ETags and effective limits.
+
 - Add opt-in admitted ServiceProviderConfig independent of Bulk. Report
   resource capabilities from the selected operations and effective page
   limit without consulting resource storage or changing legacy discovery.
