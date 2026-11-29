@@ -131,6 +131,11 @@ func (s *ManagedConnectionService) RequireSSOProviderDeletionManagedMembershipRe
 	if _, ok := owner.(kernel.FeatureCommitContributor); !ok || !matchesSSOProviderManagedMembershipRemovalFields(target, spec.Fields) {
 		return identity.ForbiddenError{}
 	}
+	return s.requireSSOProviderDeletionManagedMembershipRetainedPolicy(ctx, w, target)
+}
+
+func (s *ManagedConnectionService) requireSSOProviderDeletionManagedMembershipRetainedPolicy(ctx context.Context, w kernel.Work,
+	target SSOProviderDeletionManagedMembershipRemovalScope) error {
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
 	rows, err := w.Query(ctx, ssoProviderManagedMembershipRemovalSQL, target.policyArgs()...)

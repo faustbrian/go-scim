@@ -133,6 +133,12 @@ identity and organization locks, and again in the final fence. Missing or
 configured-only connections and missing or rebound User rows do not prove the
 retained remove-membership policy. This call changes no resources or access.
 
+`RequireSSOProviderDeletionManagedMembershipSourceRetirementPolicy` checks
+the same retained scope for the separate pre-last source retirement command.
+It does not accept a last-source command. The organization owner must verify
+that a current contribution remains before committing retirement without a
+membership change. This SCIM call is read-only.
+
 An authorized SSO worker preparing that command can use
 `ObserveSSOProviderDeletionManagedMembershipTarget` to obtain the native
 revoked connection version and retained User generation. The exact tenant,

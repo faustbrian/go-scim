@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Check the retained managed SCIM policy for a separate provider-deletion
+  command that retires one non-final membership source.
+
 - Read the exact retained managed SCIM connection and User versions needed
   to prepare a provider-deletion membership removal.
 
