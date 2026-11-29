@@ -133,6 +133,14 @@ identity and organization locks, and again in the final fence. Missing or
 configured-only connections and missing or rebound User rows do not prove the
 retained remove-membership policy. This call changes no resources or access.
 
+An authorized SSO worker preparing that command can use
+`ObserveSSOProviderDeletionManagedMembershipTarget` to obtain the native
+revoked connection version and retained User generation. The exact tenant,
+organization, provider, connection, User and permanent cascade must match.
+The observation discloses neither payloads nor credentials. A missing or
+ineligible target does not establish success; the original protected command
+still verifies policy and versions before changing access.
+
 For an explicit admitted read, select `ExecuteManagedAdmittedRead` with that
 issued bearer, the exact tenant and a nonnil `scim.ProtocolAdmission` gate.
 Only User Get and List are selected. The gate runs once after current native

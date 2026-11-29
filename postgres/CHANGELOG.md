@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Read the exact retained managed SCIM connection and User versions needed
+  to prepare a provider-deletion membership removal.
+
 - Verify the retained managed SCIM remove-membership policy for an exact
   revoked connection and User inside SSO provider-deletion Work.
 

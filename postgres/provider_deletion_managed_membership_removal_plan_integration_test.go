@@ -4,18 +4,23 @@ package scimpostgres
 
 import (
 	"bytes"
+	"encoding/base64"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	identity "github.com/faustbrian/go-identity"
+	organization "github.com/faustbrian/go-organization"
+	scim "github.com/faustbrian/go-scim"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// The policy statement supplies only retained SCIM facts. These synthetic warm
-// local measurements do not establish organization contribution authority,
-// current operator/deletion authority, contention or complete command latency.
+// The policy and preparation statements supply only retained SCIM facts. These
+// synthetic warm local measurements do not establish organization contribution
+// authority, current operator/deletion authority, contention or command latency.
 func TestSSOProviderDeletionManagedMembershipRemovalPolicyRepresentativePlans(t *testing.T) {
 	const tenant = "AAAAAAAAAAAAAAAAAAAACA"
 	const foreign = "AAAAAAAAAAAAAAAAAAAADA"
@@ -178,6 +183,28 @@ func TestSSOProviderDeletionManagedMembershipRemovalPolicyRepresentativePlans(t 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			targetScope := SSOProviderDeletionManagedMembershipTargetScope{
+				Scope: scim.ConnectionScope{TenantID: identity.TenantID(tc.args[0].(string)), OrganizationID: organization.ID(tc.args[1].(string)),
+					ProviderID: scim.ProviderID(tc.args[2].(string)), ProviderConnectionID: scim.ConnectionID(tc.args[3].(string))},
+				ResourceID: tc.args[4].(string), UserID: identity.UserID(tc.args[5].(string)),
+				CascadeID: identity.CascadeID(base64.RawURLEncoding.EncodeToString(tc.args[8].([]byte))),
+			}
+			targetArgs := targetScope.args()
+			targetDescription, err := connection.Prepare(f.ctx, "", ssoProviderManagedMembershipTargetSQL)
+			if err != nil || !slices.Equal(targetDescription.ParamOIDs, []uint32{25, 25, 25, 25, 25, 25, 17}) {
+				t.Fatal("describe actual Raw pgx target scalar types", err)
+			}
+			var targetBindings pgx.ExtendedQueryBuilder
+			if err := targetBindings.Build(connection.TypeMap(), targetDescription, targetArgs); err != nil {
+				t.Fatal("encode actual detached target scope arguments", err)
+			}
+			targetRows := func(statement string) pgx.Rows {
+				return pgx.RowsFromResultReader(connection.TypeMap(), connection.PgConn().ExecParams(f.ctx, statement,
+					targetBindings.ParamValues, targetDescription.ParamOIDs, targetBindings.ParamFormats, nil))
+			}
+			// Preparation has no expected-version inputs. Its materially distinct
+			// hit/miss classes are already represented by the other corpus cases.
+			measureTarget := tc.name != "stale-connection-version" && tc.name != "stale-user-generation"
 			codecs := pgtype.NewMap()
 			values, formats := make([][]byte, len(tc.args)), make([]int16, len(tc.args))
 			for i, value := range tc.args {
@@ -196,6 +223,7 @@ func TestSSOProviderDeletionManagedMembershipRemovalPolicyRepresentativePlans(t 
 				}
 			}
 			var samples [3]time.Duration
+			var targetSamples [3]time.Duration
 			for sample := range samples {
 				tx, err := connection.Begin(f.ctx)
 				if err != nil {
@@ -228,12 +256,43 @@ func TestSSOProviderDeletionManagedMembershipRemovalPolicyRepresentativePlans(t 
 				if tc.returned == 1 && (len(result.Rows[0]) != 1 || string(result.Rows[0][0]) != managedRemoveMembership) {
 					t.Fatal("policy returned something other than retained managed removal policy")
 				}
+				if measureTarget {
+					if sample == 0 {
+						wire, err := pgx.CollectExactlyOneRow(targetRows("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+ssoProviderManagedMembershipTargetSQL), pgx.RowTo[[]byte])
+						if err != nil {
+							t.Fatal("explain actual Raw pgx target SQL", err)
+						}
+						plan := parseBulkQueryPlan(t, wire)
+						examined := assertManagedMembershipRemovalPolicyPlan(t, plan.Plan)
+						if tc.returned == 1 {
+							for _, relation := range []string{"connections", "managed_connections", "users", "provider_role_sources"} {
+								if examined[relation] != 1 {
+									t.Fatal("target lost an exact indexed join", relation, examined)
+								}
+							}
+						}
+						t.Logf("target actual SQL=%s; args from SSOProviderDeletionManagedMembershipTargetScope.args: six strings and []byte; Raw pgx OIDs=%v formats=%v; returned=%d examined=%v server=%.3fms plan=%s", ssoProviderManagedMembershipTargetSQL, targetDescription.ParamOIDs, targetBindings.ParamFormats, tc.returned, examined, plan.ExecutionMS, wire)
+					}
+					started := time.Now()
+					got, err := pgx.CollectRows(targetRows(ssoProviderManagedMembershipTargetSQL), func(row pgx.CollectableRow) ([]any, error) { return row.Values() })
+					targetSamples[sample] = time.Since(started)
+					if err != nil || len(got) != tc.returned {
+						t.Fatal("detached target returned wrong exact cardinality", len(got), tc.returned, err)
+					}
+					if tc.returned == 1 && !reflect.DeepEqual(got[0], []any{"7", int64(3), managedRemoveMembership}) {
+						t.Fatal("target lost retained native connection/User generations or policy", got[0])
+					}
+				}
 				if err := tx.Rollback(f.ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			slices.Sort(samples[:])
 			t.Logf("three warm native policy round trips p50=%s max=%s; returned=%d; encoding/acquisition/begin/rollback/EXPLAIN excluded; Apply and final each issue this one statement", samples[1], samples[2], tc.returned)
+			if measureTarget {
+				slices.Sort(targetSamples[:])
+				t.Logf("three warm Raw pgx preparation round trips p50=%s max=%s; returned=%d; result transfer/decoding included; encoding/acquisition/begin/rollback/EXPLAIN excluded; preparation adds one unlocked exact statement", targetSamples[1], targetSamples[2], tc.returned)
+			}
 		})
 	}
 }
