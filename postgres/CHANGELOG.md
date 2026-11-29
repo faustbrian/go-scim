@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept the exact connection as the retirement event subject while retaining
+  the original cascade binding and compatibility with cascade-bound commands.
+
 - Page one deleted provider's SCIM connections by the existing primary key.
   Distinguish active managed, active configured, and retained retired rows.
 

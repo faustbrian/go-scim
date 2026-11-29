@@ -39,7 +39,9 @@ type SSOProviderDeletionConnectionRetirementResult struct {
 }
 
 // SSOProviderDeletionConnectionRetirementOperation selects the SSO-owned command.
-// Its RecordID is the admitted cascade ID and its actor is the current user.
+// Its RecordID is the exact connection ID for connection-subject lifecycle and
+// audit events, or the admitted cascade ID for existing cascade-bound callers.
+// Its actor is the current user.
 func SSOProviderDeletionConnectionRetirementOperation() identity.FeatureOperation {
 	return identity.FeatureOperation{Owner: "sso", OperationID: "identity.sso.provider-deletion.retire-scim-connection",
 		SchemaID: "sso-provider-deletion-scim-connection-retirement-v1", SchemaVersion: 1, RecordRequirement: identity.FeatureRecordRequired}
@@ -94,8 +96,11 @@ func matchesSSOProviderConnectionRetirementCommand(command identity.Command, s S
 	want, err := s.Fields()
 	spec, ok := command.Feature()
 	if err != nil || !ok || spec.Operation != SSOProviderDeletionConnectionRetirementOperation() ||
-		spec.Binding.TenantID != s.Scope.TenantID || spec.Binding.RecordID != string(s.CascadeID) ||
+		spec.Binding.TenantID != s.Scope.TenantID ||
 		spec.Binding.UserID == "" || spec.Binding.ActorKind != authorization.SubjectUser || spec.Binding.ActorID != identity.ActorID(spec.Binding.UserID) {
+		return false
+	}
+	if spec.Binding.RecordID != string(s.CascadeID) && spec.Binding.RecordID != string(s.Scope.ProviderConnectionID) {
 		return false
 	}
 	for _, field := range want {

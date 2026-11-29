@@ -29,6 +29,7 @@ type connectionRetirementWorkOwner struct {
 	scope        SSOProviderDeletionConnectionRetirementScope
 	current      organization.CredentialAuthorityObservation
 	command      identity.Command
+	recordID     string
 	result       SSOProviderDeletionConnectionRetirementResult
 	reconstruct  bool
 	foreignOwner bool
@@ -135,6 +136,9 @@ func connectionRetirementCommand(t *testing.T, f *managedConnectionAdminFixture,
 	op := p.FeatureOperations()[0]
 	binding := identity.CommandBinding{CommandID: commandID, TenantID: p.scope.Scope.TenantID, UserID: f.actor, ActorID: identity.ActorID(f.actor), ActorKind: authorization.SubjectUser,
 		OperationID: op.OperationID, PolicyID: f.config.PolicyID, PolicyVersion: 1, SchemaID: op.SchemaID, SchemaVersion: 1, CorrelationID: "scim-connection-retirement", RecordID: string(p.scope.CascadeID)}
+	if p.recordID != "" {
+		binding.RecordID = p.recordID
+	}
 	fields, err := p.scope.Fields()
 	if err != nil {
 		t.Fatal(err)
@@ -224,9 +228,10 @@ func TestSSOProviderConnectionRetirementNativeWorkDeniesOnlyExactBearerAndReplay
 	_, _ = managedGroupReplaceSeed(t, f, service, selected.Bearer, "retirement-group", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"displayName":"Retained group","members":[{"value":"`+userID+`","type":"User"}]}`)
 	before, conserved := connectionRetirementState(t, f, selected.Connection.Scope().ProviderConnectionID)
 	p := connectionRetirementOwner(t, service, selected.Connection)
+	p.recordID = string(selected.Connection.Scope().ProviderConnectionID)
 	coordinator, plan := connectionRetirementCommand(t, f, p)
 	result, err := executeDirectorySourceWork(f.ctx, coordinator, p.command, plan)
-	if err != nil || result.Outcome != identity.CommitOutcomeCommitted || result.Feature == nil || result.Feature.BeforeVersion != 1 || result.Feature.AfterVersion != 2 || p.result.Version != 2 {
+	if err != nil || result.Outcome != identity.CommitOutcomeCommitted || result.Binding.RecordID != p.recordID || result.Feature == nil || result.Feature.BeforeVersion != 1 || result.Feature.AfterVersion != 2 || p.result.Version != 2 {
 		t.Fatal("exact admitted Work did not retire one native connection", err, p.applyErr, p.finalErr)
 	}
 	after, retained := connectionRetirementState(t, f, selected.Connection.Scope().ProviderConnectionID)
@@ -246,15 +251,24 @@ func TestSSOProviderConnectionRetirementNativeWorkDeniesOnlyExactBearerAndReplay
 	// or an active-row predicate. Losing the local result must not matter.
 	p.result = SSOProviderDeletionConnectionRetirementResult{}
 	replay, err := executeDirectorySourceWork(f.ctx, coordinator, p.command, plan)
-	if err != nil || replay.Feature == nil || *replay.Feature != *result.Feature || p.applyCalls != 1 {
+	if err != nil || replay.Binding.RecordID != p.recordID || replay.Feature == nil || *replay.Feature != *result.Feature || p.applyCalls != 1 {
 		t.Fatal("retired-row retry did not return immutable original native result", err)
 	}
 	var commands, audits, events int
 	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT
  (SELECT count(*) FROM identity.commands WHERE purpose=$1 AND state='committed'),
- (SELECT count(*) FROM audit.identity_command_bindings a JOIN identity.commands c USING(command_id) WHERE c.purpose=$1 AND c.state='committed'),
- (SELECT count(*) FROM public.identity_outbox_bindings o JOIN identity.commands c USING(command_id) WHERE c.purpose=$1 AND c.state='committed')`, p.FeatureOperations()[0].OperationID).Scan(&commands, &audits, &events); err != nil || commands != 1 || audits != 1 || events != 1 {
-		t.Fatal("retirement/replay did not retain exactly one original journal, audit and event", err)
+ (SELECT count(*) FROM audit.identity_command_bindings a JOIN identity.commands c USING(command_id)
+ JOIN audit.records r ON r.record_id=a.event_id
+ WHERE c.purpose=$1 AND c.state='committed' AND r.subject_id=$2
+ AND convert_from(r.canonical_record,'UTF8')::jsonb->'attributes'->>'aggregate.before_version'='1'
+ AND convert_from(r.canonical_record,'UTF8')::jsonb->'attributes'->>'aggregate.after_version'='2'),
+ (SELECT count(*) FROM public.identity_outbox_bindings o JOIN identity.commands c USING(command_id)
+ JOIN public.outbox_messages m ON m.id=o.effect_id
+ WHERE c.purpose=$1 AND c.state='committed'
+ AND convert_from(m.payload,'UTF8')::jsonb->>'subject_id'=$2
+ AND convert_from(m.payload,'UTF8')::jsonb->>'before_version'='1'
+ AND convert_from(m.payload,'UTF8')::jsonb->>'after_version'='2')`, p.FeatureOperations()[0].OperationID, p.recordID).Scan(&commands, &audits, &events); err != nil || commands != 1 || audits != 1 || events != 1 {
+		t.Fatal("retirement/replay did not retain exactly one original journal, exact connection-subject audit and event", err)
 	}
 	// A different command cannot take credit for the predecessor's retirement,
 	// even with its current revoked row and version. Only original journal
@@ -271,7 +285,7 @@ func TestSSOProviderConnectionRetirementNativeWorkDeniesOnlyExactBearerAndReplay
 }
 
 func TestSSOProviderConnectionRetirementNativeWorkRejectsForeignAuthorityAndRollsBack(t *testing.T) {
-	for _, mode := range []string{"foreign actor", "zero authority", "stale organization", "foreign owner", "reconstructed command", "mismatched scope", "wrong provider", "wrong organization", "wrong tenant", "stale connection", "final denial", "reconstructed final command", "changed final scope", "stale final actor", "late reactivation"} {
+	for _, mode := range []string{"foreign actor", "zero authority", "stale organization", "foreign owner", "reconstructed command", "mismatched scope", "foreign record", "aliased record", "wrong provider", "wrong organization", "wrong tenant", "stale connection", "final denial", "reconstructed final command", "changed final scope", "stale final actor", "late reactivation"} {
 		t.Run(mode, func(t *testing.T) {
 			f, service := managedGroupCreateFixture(t)
 			installSource(t, f.ctx, f.pool, organizationpg.DirectoryMembershipMigrationSource{Version: 52})
@@ -282,6 +296,10 @@ func TestSSOProviderConnectionRetirementNativeWorkRejectsForeignAuthorityAndRoll
 			before, conserved := connectionRetirementState(t, f, selected.Connection.Scope().ProviderConnectionID)
 			p := connectionRetirementOwner(t, service, selected.Connection)
 			switch mode {
+			case "foreign record":
+				p.recordID = "AAAAAAAAAAAAAAAAAAAABw"
+			case "aliased record":
+				p.recordID = string(selected.Connection.Scope().ProviderConnectionID) + "-alias"
 			case "wrong provider":
 				p.scope.Scope.ProviderID = "foreign-provider"
 			case "wrong organization":

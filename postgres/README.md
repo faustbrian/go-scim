@@ -78,7 +78,9 @@ reads still follow their original policy, and unrelated providers are unaffected
 The SSO deletion owner selects
 `SSOProviderDeletionConnectionRetirementOperation` and its descriptor in the
 existing native coordinator. It binds the original cascade and generation,
-the exact managed connection scope, and its expected version. After native
+the exact managed connection scope, and its expected version. Use the exact
+connection ID as the command RecordID for connection-scoped audit and
+lifecycle versions. Existing cascade-bound commands remain accepted. After native
 identity/session authorization and the current provider/cascade fence, call
 `RetireSSOProviderConnection` in that command's Apply Work and
 `RequireSSOProviderConnectionRetirement` at the final commit check. Propagate

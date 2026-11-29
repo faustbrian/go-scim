@@ -34,28 +34,51 @@ func TestSSOProviderConnectionRetirementCommandBindsEveryDimension(t *testing.T)
 		UserID: "AAAAAAAAAAAAAAAAAAAABg", ActorID: "AAAAAAAAAAAAAAAAAAAABg", ActorKind: authorization.SubjectUser,
 		OperationID: operation.OperationID, SchemaID: operation.SchemaID, SchemaVersion: 1,
 		RecordID: string(scope.CascadeID), PolicyID: "sso", PolicyVersion: 1, CorrelationID: "retirement-unit"}
-	command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields})
-	if err != nil || !matchesSSOProviderConnectionRetirementCommand(command, scope) {
-		t.Fatal("exact command must match", err)
-	}
-	for _, change := range []func(*SSOProviderDeletionConnectionRetirementScope){
-		func(s *SSOProviderDeletionConnectionRetirementScope) { s.Scope.TenantID = "AAAAAAAAAAAAAAAAAAAABw" },
-		func(s *SSOProviderDeletionConnectionRetirementScope) {
-			s.Scope.OrganizationID = "AAAAAAAAAAAAAAAAAAAABw"
-		},
-		func(s *SSOProviderDeletionConnectionRetirementScope) { s.Scope.ProviderID = "other-provider" },
-		func(s *SSOProviderDeletionConnectionRetirementScope) {
-			s.Scope.ProviderConnectionID = "AAAAAAAAAAAAAAAAAAAABw"
-		},
-		func(s *SSOProviderDeletionConnectionRetirementScope) { s.CascadeID = "AAAAAAAAAAAAAAAAAAAABw" },
-		func(s *SSOProviderDeletionConnectionRetirementScope) { s.CascadeGeneration++ },
-		func(s *SSOProviderDeletionConnectionRetirementScope) { s.ExpectedVersion++ },
+	for _, target := range []struct {
+		name     string
+		recordID string
+	}{
+		{"cascade subject", string(scope.CascadeID)},
+		{"connection subject", string(scope.Scope.ProviderConnectionID)},
 	} {
-		changed := scope
-		change(&changed)
-		if matchesSSOProviderConnectionRetirementCommand(command, changed) {
-			t.Fatal("changed retirement scope reused an original command")
-		}
+		t.Run(target.name, func(t *testing.T) {
+			binding.RecordID = target.recordID
+			command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields})
+			if err != nil || !matchesSSOProviderConnectionRetirementCommand(command, scope) {
+				t.Fatal("exact command must match", err)
+			}
+			for _, change := range []func(*SSOProviderDeletionConnectionRetirementScope){
+				func(s *SSOProviderDeletionConnectionRetirementScope) { s.Scope.TenantID = "AAAAAAAAAAAAAAAAAAAABw" },
+				func(s *SSOProviderDeletionConnectionRetirementScope) {
+					s.Scope.OrganizationID = "AAAAAAAAAAAAAAAAAAAABw"
+				},
+				func(s *SSOProviderDeletionConnectionRetirementScope) { s.Scope.ProviderID = "other-provider" },
+				func(s *SSOProviderDeletionConnectionRetirementScope) {
+					s.Scope.ProviderConnectionID = "AAAAAAAAAAAAAAAAAAAABw"
+				},
+				func(s *SSOProviderDeletionConnectionRetirementScope) { s.CascadeID = "AAAAAAAAAAAAAAAAAAAABw" },
+				func(s *SSOProviderDeletionConnectionRetirementScope) { s.CascadeGeneration++ },
+				func(s *SSOProviderDeletionConnectionRetirementScope) { s.ExpectedVersion++ },
+			} {
+				changed := scope
+				change(&changed)
+				if matchesSSOProviderConnectionRetirementCommand(command, changed) {
+					t.Fatal("changed retirement scope reused an original command")
+				}
+			}
+		})
+	}
+	for _, recordID := range []string{"AAAAAAAAAAAAAAAAAAAABw", "AAAAAAAAAAAAAAAAAAAABB", "scim-connection-alias", string(scope.Scope.ProviderConnectionID) + "-alias"} {
+		t.Run("reject "+recordID, func(t *testing.T) {
+			binding.RecordID = recordID
+			command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if matchesSSOProviderConnectionRetirementCommand(command, scope) {
+				t.Fatal("foreign or aliased subject reused an exact retirement command")
+			}
+		})
 	}
 }
 
