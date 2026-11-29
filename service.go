@@ -179,7 +179,7 @@ func (s *protocolService) executeWithUsersAdmission(parent context.Context, r Re
 		if e != nil {
 			return Response{}, e
 		}
-		if admit != nil && r.Operation == UserSearch {
+		if admit != nil && r.Operation == s.profile.search {
 			if denial := s.admitUsersOperation(ctx, c, admit); denial != nil {
 				return Response{}, denial
 			}

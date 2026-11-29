@@ -161,6 +161,17 @@ This entry point does not select Group search, writes, discovery, a credential
 verifier, a quota owner, storage or HTTP routes. Ordinary Group execution and
 the separate User admission selections are unchanged.
 
+`GroupsService.ExecuteAdmittedSearch(ctx, request, gate)` separately selects
+only `GroupSearch`. Existing bounded `SearchRequest` parsing and Group
+filter/sort/page/projection validation precede the required gate, after current
+bearer/operation authority and before the existing scoped Group snapshot.
+The same original deadlines, redacted denial/retry metadata, descendant-context
+reentry and final disclosure fences apply, including invalid calls to this
+entry point from the gate. The gate must honor its context, retain no invocation
+or detached work and invoke no protocol execution. No query translation, mixed
+or User search, HTTP route, discovery or write is selected; ordinary execution
+and admitted Get/List remain unchanged.
+
 `GroupsService.ExecuteAdmittedCreate(ctx, request, gate)` separately selects
 `GroupCreate` only. Current bearer/operation authority and existing bounded
 Group schema, member, target and query validation precede its once-per-attempt

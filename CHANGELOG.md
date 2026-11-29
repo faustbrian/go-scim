@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add explicit GroupSearch-only admission after bounded SearchRequest and Group
+  query validation/current authority, before the scoped Group snapshot. Preserve
+  projection, original deadlines, redacted denials and descendant reentry/final
+  disclosure fences without changing ordinary search or admitted Get/List.
+
 - Add opt-in UserSearch-only admission after the existing bounded SearchRequest
   parsing and current bearer/operation authority, before its scoped snapshot.
   Preserve filter/sort/page/projection semantics, redacted quota denials and
