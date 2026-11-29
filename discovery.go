@@ -39,18 +39,7 @@ func (s *protocolService) discovery(op Operation, id string) (any, error) {
 	}
 	switch op {
 	case ServiceProviderConfig:
-		d := map[string]any{"schemas": []string{configSchema}, "patch": map[string]any{"supported": true}, "bulk": map[string]any{"supported": false, "maxOperations": 0, "maxPayloadSize": 0}, "filter": map[string]any{"supported": true, "maxResults": s.config.Limits.PageMax}, "changePassword": map[string]any{"supported": false}, "sort": map[string]any{"supported": true}, "etag": map[string]any{"supported": true}, "authenticationSchemes": []any{map[string]any{"type": "oauthbearertoken", "name": "OAuth Bearer Token", "description": "Scoped bearer token", "specUri": "https://www.rfc-editor.org/rfc/rfc6750", "primary": true}}}
-		if policy := s.bulkDiscovery.policy; policy != (BulkPolicy{}) {
-			d["bulk"] = map[string]any{
-				"supported":      true,
-				"maxOperations":  policy.MaxOperations,
-				"maxPayloadSize": policy.MaxPayloadBytes,
-			}
-		}
-		if s.config.DocumentationURI != "" {
-			d["documentationUri"] = s.config.DocumentationURI
-		}
-		return d, nil
+		return s.serviceProviderConfig(), nil
 	case ResourceTypeGet, ResourceTypesList:
 		docs := []any{}
 		for _, profile := range profiles {
@@ -92,6 +81,33 @@ func (s *protocolService) discovery(op Operation, id string) (any, error) {
 	}
 	return nil, failure(501, "")
 }
+
+func (s *protocolService) serviceProviderConfig() map[string]any {
+	patch, query, etag := true, true, true
+	bulk := s.bulkDiscovery.policy
+	if profile := s.providerCapabilities; profile.selected {
+		patch, query, etag = profile.SupportsPatch(), profile.SupportsFilterAndSort(), profile.SupportsETag()
+		bulk = BulkPolicy{}
+	}
+	document := map[string]any{
+		"schemas":        []string{configSchema},
+		"patch":          map[string]any{"supported": patch},
+		"bulk":           map[string]any{"supported": bulk != (BulkPolicy{}), "maxOperations": bulk.MaxOperations, "maxPayloadSize": bulk.MaxPayloadBytes},
+		"filter":         map[string]any{"supported": query, "maxResults": s.config.Limits.PageMax},
+		"changePassword": map[string]any{"supported": false},
+		"sort":           map[string]any{"supported": query},
+		"etag":           map[string]any{"supported": etag},
+		"authenticationSchemes": []any{map[string]any{
+			"type": "oauthbearertoken", "name": "OAuth Bearer Token", "description": "Scoped bearer token",
+			"specUri": "https://www.rfc-editor.org/rfc/rfc6750", "primary": true,
+		}},
+	}
+	if s.config.DocumentationURI != "" {
+		document["documentationUri"] = s.config.DocumentationURI
+	}
+	return document
+}
+
 func listDocument(resources []any, total, start int) map[string]any {
 	return map[string]any{"schemas": []string{listSchema}, "Resources": resources, "totalResults": total, "startIndex": start, "itemsPerPage": len(resources)}
 }

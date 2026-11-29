@@ -71,6 +71,7 @@ type protocolService struct {
 	profile               resourceProfile
 	groups                groupDependencies
 	bulkDiscovery         bulkDiscoverySelection
+	providerCapabilities  ServiceProviderCapabilities
 	discoveryProfiles     []discoveryProfile
 	rootSearchUnavailable bool
 	rootSearch            *rootSearchProfile

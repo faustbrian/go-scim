@@ -46,7 +46,7 @@ func validateAdmittedDiscovery(request Request) *Error {
 		return failure(400, "invalidValue")
 	}
 	switch request.Operation {
-	case SchemasList, ResourceTypesList:
+	case ServiceProviderConfig, SchemasList, ResourceTypesList:
 		if request.ResourceID != "" {
 			return failure(400, "invalidValue")
 		}

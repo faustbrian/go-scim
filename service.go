@@ -140,7 +140,7 @@ func (s *protocolService) executeWithUsersAdmission(parent context.Context, r Re
 	}
 	switch r.Operation {
 	case ServiceProviderConfig, SchemasList, SchemaGet, ResourceTypesList, ResourceTypeGet:
-		if admit != nil && r.Operation != ServiceProviderConfig {
+		if admit != nil && (r.Operation != ServiceProviderConfig || s.providerCapabilities.selected) {
 			if denial := validateAdmittedDiscovery(r); denial != nil {
 				return Response{}, denial
 			}

@@ -112,6 +112,18 @@ no protocol execution. This selection adds no authority, resource read, quota
 engine, native storage or HTTP route. Ordinary discovery, ServiceProviderConfig,
 Bulk and sibling admission selections remain unchanged.
 
+To describe an opt-in no-Bulk surface, construct
+`NewServiceProviderCapabilities(selectedOperations...)` from the mounted
+resource and catalog operations. Pass that profile to
+`CombinedService.ExecuteAdmittedServiceProviderConfig(ctx, request, profile, gate)`.
+The result uses the effective page limit and optional documentation URI from
+the same service, and reports PATCH, filter/sort and ETag support only for
+the selected resource operations. The response advertises the accepted
+Bearer scheme, with Bulk and password changes disabled. This read uses current
+connection authority and one bounded admission; mounting routes and accepting
+credentials remain the caller's responsibility. Legacy ordinary and Bulk
+discovery are unchanged.
+
 Combined root `.search` is available only with an explicit `RootSnapshotter`
 owning one complete bounded mixed User/Group transaction or immutable view.
 The same public Execute surface performs schema-aware filtering, sorting,

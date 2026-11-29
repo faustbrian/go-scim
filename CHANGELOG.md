@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add opt-in admitted ServiceProviderConfig independent of Bulk. Report
+  resource capabilities from the selected operations and effective page
+  limit without consulting resource storage or changing legacy discovery.
+
 - Add explicit combined catalog admission for Schemas list/get and ResourceTypes
   list/get after current authority and bounded profile validation. Reuse the
   original catalog/bounds and one guarded synchronous gate before lookup,
