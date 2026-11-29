@@ -94,7 +94,14 @@ func (p *managedDeletePhase) requireAuthority(ctx context.Context, w kernel.Work
 	if err := w.RequireActiveActorAuthorization(ctx, p, policy); err != nil {
 		return err
 	}
-	if err := sessionpg.RequireSession(ctx, w, p.writer.config.SessionStorage, p.admin.session.Session); err != nil {
+	if p.cookie != nil {
+		// RequireCSRF also fences the session row and family in this Work; it
+		// replaces, rather than repeats, the bearer path's storage check.
+		err = sessionpg.RequireCSRF(ctx, w, p.writer.config.SessionStorage, p.admin.session.Session, p.cookie.token, p.cookie.key)
+	} else {
+		err = sessionpg.RequireSession(ctx, w, p.writer.config.SessionStorage, p.admin.session.Session)
+	}
+	if err != nil {
 		return err
 	}
 	return p.service.organizations.RequireCredentialAuthority(ctx, w, p, x.Organization)

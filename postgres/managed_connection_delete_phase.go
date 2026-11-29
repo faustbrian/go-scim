@@ -46,6 +46,7 @@ type managedDeletePhase struct {
 	selector       scim.ConnectionDeleteRequest
 	admin          managedAdmin
 	view           organization.View
+	cookie         *managedCookieAuthority
 	keys           kernel.RequestKeyConfig
 	registry       *kernel.ContributorRegistry
 	input          managedDeleteInput
@@ -238,6 +239,14 @@ func (p *managedDeletePhase) restoreOriginal(ctx context.Context, b kernel.Reque
 	x, effect, err := p.openInput(ctx, b, wire)
 	if err != nil {
 		return err
+	}
+	if p.cookie != nil {
+		// Recovery may run without Apply. It must still use the original stored
+		// session, not a replacement session for the same administrator.
+		fingerprint, err := managedCreateSessionFingerprint(p.admin.session.Session)
+		if err != nil || fingerprint != x.Authority.SessionFingerprint {
+			return identity.ForbiddenError{}
+		}
 	}
 	command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: p.binding(x), Operation: managedConnectionDeleteOperation(), Fields: []identity.FeatureField{
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: x.ExpectedVersion}},

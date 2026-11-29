@@ -9,6 +9,7 @@ import (
 
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	"github.com/faustbrian/go-identity/session"
 	organization "github.com/faustbrian/go-organization"
 	scim "github.com/faustbrian/go-scim"
 )
@@ -21,13 +22,18 @@ type ConnectionDeleteRequest struct {
 	Selector       scim.ConnectionDeleteRequest
 }
 
-// ConnectionDelete starts deletion of one exact managed connection revision.
+// ConnectionDelete starts deletion of one exact managed connection revision
+// using a native administrator session bearer.
 // It denies local bearer and provisioning authority in the same Work as
 // pending admission, protected audit and the deletion-requested event. An
 // exact authorized repeat recovers the original cascade through the existing
 // command journal. An unknown commit cannot disclose a successful result.
 // It does not complete cleanup or remove identities, resources or grants.
 func (s *ManagedConnectionService) ConnectionDelete(ctx context.Context, r ConnectionDeleteRequest) (scim.ConnectionDeleteResult, error) {
+	return s.connectionDelete(ctx, r, nil)
+}
+
+func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r ConnectionDeleteRequest, cookie *managedCookieAuthority) (scim.ConnectionDeleteResult, error) {
 	var zero scim.ConnectionDeleteResult
 	if s == nil || s.writer == nil || ctx == nil {
 		return zero, ErrInvalidConfiguration
@@ -37,12 +43,21 @@ func (s *ManagedConnectionService) ConnectionDelete(ctx context.Context, r Conne
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	admin, err := s.authenticateManagedAdmin(ctx, r.Authentication)
+	kind := session.CredentialBearer
+	if cookie != nil {
+		kind = session.CredentialCookie
+	}
+	admin, err := s.authenticateManagedAdminTransport(ctx, r.Authentication, kind)
 	if err != nil {
 		return zero, err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
 		return zero, err
+	}
+	if cookie != nil {
+		if err := cookie.requireCurrent(admin); err != nil {
+			return zero, err
+		}
 	}
 	var org organization.ID
 	if err := s.pool.Raw().QueryRow(ctx, managedConnectionOrganizationSQL, string(admin.tenant), string(r.Selector.ConnectionID)).Scan(&org); err != nil {
@@ -52,7 +67,7 @@ func (s *ManagedConnectionService) ConnectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	p := &managedDeletePhase{service: s, writer: s.writer(), selector: r.Selector, admin: admin, view: view}
+	p := &managedDeletePhase{service: s, writer: s.writer(), selector: r.Selector, admin: admin, view: view, cookie: cookie}
 	p.keys = p.writer.keys
 	namespace := sha256.Sum256([]byte("scim-managed-connection-delete-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-connection-delete-" + base64.RawURLEncoding.EncodeToString(namespace[:])
@@ -60,11 +75,17 @@ func (s *ManagedConnectionService) ConnectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, identity.UnavailableError{}
 	}
-	intent, err := identity.NewRequestIntent([]identity.FeatureField{
+	fields := []identity.FeatureField{
 		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(r.Selector.ConnectionID)}},
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: r.Selector.ExpectedVersion}},
 		{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: p.writer.config.Provisioning.ConfigurationID}},
-	})
+	}
+	// Keep one canonical selector across transports so changing channels
+	// conflicts with the original instead of admitting a second command.
+	if cookie != nil {
+		fields = append(fields, identity.FeatureField{Name: "transport", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "cookie"}})
+	}
+	intent, err := identity.NewRequestIntent(fields)
 	if err != nil {
 		return zero, err
 	}
@@ -95,7 +116,7 @@ func (s *ManagedConnectionService) ConnectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	if err := s.recheckManagedAdmin(ctx, r.Authentication, admin, view, managedDeletePermission); err != nil {
+	if err := s.recheckManagedAdminTransport(ctx, r.Authentication, admin, view, managedDeletePermission, kind); err != nil {
 		return zero, err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {

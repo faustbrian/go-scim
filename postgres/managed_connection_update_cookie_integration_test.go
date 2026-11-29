@@ -194,12 +194,17 @@ func issueManagedUpdateCookie(t *testing.T, f *managedConnectionAdminFixture) (o
 		}
 	}
 	installSource(t, f.ctx, f.pool, sessionpg.CSRFMigrationSource{Schema: f.sessionConfig.Schema, Version: 57})
+	return issueNamedManagedUpdateCookie(t, f, string(f.actor))
+}
+
+func issueNamedManagedUpdateCookie(t *testing.T, f *managedConnectionAdminFixture, name string) (organization.Authentication, session.CSRFToken, session.CSRFKey) {
+	t.Helper()
 	admin, err := (&ManagedConnectionService{config: ManagedConnectionServiceConfig{Sessions: f.sessions}}).authenticateManagedAdmin(f.ctx, f.admin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	spec := admin.spec
-	spec.SessionID, spec.FamilyID = "cookie-"+string(f.actor), "cookie-family-"+string(f.actor)
+	spec.SessionID, spec.FamilyID = "cookie-"+name, "cookie-family-"+name
 	spec.Lookup = session.TokenDigest{}
 	spec.IssuedAt = time.Now().UTC().Truncate(time.Microsecond)
 	spec.LastActivityAt = spec.IssuedAt

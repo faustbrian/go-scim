@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Opt into managed connection deletion with a current cookie session and the
+  named stored synchronizer. Fence the original session in the same Work and
+  preserve the original pending result without permitting bearer recovery.
+
 - Admit exact managed connection deletion with fresh administrator authority.
   Deny the bearer atomically with the original pending cascade and required
   audit and event, without removing directory or organization records.

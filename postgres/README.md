@@ -65,6 +65,14 @@ admission does not delete users, memberships or mappings. An unassessed legal
 hold never permits erasure. Terminal cleanup and HTTP composition are separate
 features.
 
+For a browser transport, opt into `NewManagedConnectionCookieDeleter(service,
+retainedCSRFKeys)` and call `ConnectionDeleteCookie` with the original native
+session cookie and its `X-CSRF-Token` value. The HTTP owner must check HTTPS,
+the trusted tenant host and exact Origin before invoking it.
+`ConnectionDeleteCookieRateActor` checks only current session and synchronizer
+authority for quota attribution; it does not authorize deletion. An exact
+retry requires the same current original session and cannot switch to bearer.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and
