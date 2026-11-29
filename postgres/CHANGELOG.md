@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Expose authorized Bulk-only capability discovery and the same effective page
+  limit used by the native executor.
+
 - Admit independent managed no-Bulk ServiceProviderConfig through the existing
   scoped bearer, both resource policies and final native authority fence.
 

@@ -11,9 +11,101 @@ import (
 	"time"
 
 	authentication "github.com/faustbrian/go-authentication/v2"
+	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	scim "github.com/faustbrian/go-scim"
 )
+
+func TestNativeBulkOnlyDiscoveryUsesCurrentAuthorityAndExecutorLimits(t *testing.T) {
+	f, _, _ := nativeBulkExecutionFixture(t)
+	policyCalls := 0
+	policy := f.config.Authorization
+	f.config.Authorization = configuredPolicy(func(ctx context.Context, decision authorization.DecisionContext) (authorization.Decision, error) {
+		if decision.Request.Action == authorization.Action(scim.ServiceProviderConfig) {
+			policyCalls++
+		}
+		return policy.Decide(ctx, decision)
+	})
+	requestPolicy := scim.BulkPolicy{MaxOperations: 12, MaxPayloadBytes: 32768, MaxOperationBytes: 4096}
+	service, err := NewBulkService(groupsOnPool(t, f, f.pool), requestPolicy, scim.DefaultBulkResponsePolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, ok := any(service).(interface {
+		ReadBulkOnlyServiceProviderConfig(context.Context, authentication.BearerCredential, scim.ProtocolAdmission) (scim.Response, error)
+		BulkDiscoveryPageMax() int
+		ReadBulkServiceProviderConfig(context.Context, authentication.BearerCredential, scim.ProtocolAdmission) (scim.Response, error)
+	})
+	if !ok {
+		t.Fatal("native Bulk has no explicit Bulk-only discovery boundary and effective page limit")
+	}
+	if got := selected.BulkDiscoveryPageMax(); got != f.config.Limits.PageMax {
+		t.Fatal("Bulk discovery page maximum differs from the configured native service", got, f.config.Limits.PageMax)
+	}
+
+	attempts, previousGatePolicyCalls := 0, 0
+	var denial *scim.Error
+	gate := func(ctx context.Context, client scim.ProtocolClient) *scim.Error {
+		attempts++
+		invocation, err := currentInvocation(ctx)
+		deadline, bounded := ctx.Deadline()
+		if err != nil || !liveConnection(ctx, invocation.connection) || invocation.connection.Scope != f.config.Scope || invocation.connection.CredentialID != f.config.Credential.id ||
+			invocation.connection.Version != f.config.ConnectionVersion || !bounded || !deadline.After(time.Now()) ||
+			client.ID != f.config.ActorID || client.TenantID != f.config.Scope.TenantID || policyCalls <= previousGatePolicyCalls {
+			t.Error("Bulk-only admission did not follow current native credential and policy authority")
+			return scim.NewError(503, "")
+		}
+		previousGatePolicyCalls = policyCalls
+		return denial
+	}
+	invalid := authentication.NewBearerCredential("fixture-unknown")
+	if out, err := selected.ReadBulkOnlyServiceProviderConfig(f.ctx, invalid, gate); len(out.Body) != 0 || protocolStatus(err) != 401 || attempts != 0 || policyCalls != 0 {
+		t.Fatal("invalid native credential reached Bulk-only policy/admission or disclosed discovery", attempts, policyCalls, err)
+	}
+	if out, err := selected.ReadBulkOnlyServiceProviderConfig(f.ctx, f.bearer, nil); len(out.Body) != 0 || protocolStatus(err) != 503 || attempts != 0 || policyCalls != 0 {
+		t.Fatal("Bulk-only transport discovery must fail closed without admission", attempts, policyCalls, err)
+	}
+
+	denial = scim.NewRateLimitedError(1100 * time.Millisecond)
+	out, err := selected.ReadBulkOnlyServiceProviderConfig(f.ctx, f.bearer, gate)
+	var protocolError *scim.Error
+	if len(out.Body) != 0 || attempts != 1 || policyCalls != 1 || !errors.As(err, &protocolError) || protocolError.StatusCode() != 429 || protocolError.RetryAfterSeconds() != 2 {
+		t.Fatal("Bulk-only discovery did not preserve one quota denial without a body", attempts, policyCalls, err)
+	}
+
+	denial = nil
+	out, err = selected.ReadBulkOnlyServiceProviderConfig(f.ctx, f.bearer, gate)
+	var document struct {
+		Schemas []string
+		Bulk    struct {
+			Supported                     bool
+			MaxOperations, MaxPayloadSize int
+		}
+		Patch, ETag, Sort, ChangePassword struct{ Supported bool }
+		Filter                            struct {
+			Supported  bool
+			MaxResults int
+		}
+	}
+	if err != nil || out.Status != 200 || out.ContentType != "application/scim+json" || json.Unmarshal(out.Body, &document) != nil || attempts != 2 || policyCalls != 2 {
+		t.Fatal("authorized native Bulk-only discovery did not enter exactly one shared gate", attempts, policyCalls, err)
+	}
+	if len(document.Schemas) != 1 || document.Schemas[0] != "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig" ||
+		!document.Bulk.Supported || !document.Patch.Supported || !document.ETag.Supported || document.Filter.Supported || document.Sort.Supported || document.ChangePassword.Supported ||
+		document.Bulk.MaxOperations != requestPolicy.MaxOperations || document.Bulk.MaxPayloadSize != requestPolicy.MaxPayloadBytes || document.Filter.MaxResults != selected.BulkDiscoveryPageMax() {
+		t.Fatal("native Bulk-only discovery does not match executable capabilities and effective decoded-byte, operation and page limits", document)
+	}
+
+	f.deny.Store(true)
+	if out, err := selected.ReadBulkOnlyServiceProviderConfig(f.ctx, f.bearer, gate); len(out.Body) != 0 || protocolStatus(err) != 403 || attempts != 2 || policyCalls != 3 {
+		t.Fatal("Bulk-only discovery reused earlier policy authority or disclosed denied configuration", attempts, policyCalls, err)
+	}
+	f.deny.Store(false)
+	legacy, err := selected.ReadBulkServiceProviderConfig(f.ctx, f.bearer, gate)
+	if err != nil || legacy.Status != 200 || json.Unmarshal(legacy.Body, &document) != nil || !document.Filter.Supported || !document.Sort.Supported || !document.Bulk.Supported || attempts != 3 || policyCalls != 4 {
+		t.Fatal("explicit Bulk-only discovery changed the existing native combined-profile method", attempts, policyCalls, err)
+	}
+}
 
 func TestNativeBulkProtocolAdmitsOnceAfterAuthenticationAndBeforeWork(t *testing.T) {
 	f, _, _ := nativeBulkExecutionFixture(t)

@@ -528,6 +528,10 @@ the configured client and resource tenant, never the bearer. Its bounded
 rate denial or outage returns no successful response. The consumer uses
 `BulkPolicies` to apply the executor's actual transport limits. The
 existing native entry points do not install transport routes or quotas.
+When the configured bearer can use Bulk and discovery but no collection
+routes, use `ReadBulkOnlyServiceProviderConfig` and `BulkDiscoveryPageMax` on
+that same executor. Its discovery reports versioned Bulk child support and
+the actual limits without advertising filtering or sorting.
 
 Install the expansion from `BulkSnapshotValidationMigrationSource` before
 using this profile with snapshot-dependent validation. A PATCH can retain
