@@ -153,6 +153,12 @@ The profile follows [RFC 7643](https://www.rfc-editor.org/rfc/rfc7643) and
 [RFC 7644](https://www.rfc-editor.org/rfc/rfc7644) for the declared surface. It
 makes no independent-client interoperability or full-conformance claim.
 
+`ConnectionDeleteRequest` identifies an exact managed connection revision.
+`ConnectionDeleteResult` carries the owning executor's cascade observation:
+the exact ID and generation, local authority denial, and the cleanup status.
+`Validate` checks the projection's shape, not authorization, durable admission,
+or consumer closure. These types do not mount a route or execute deletion.
+
 ## Composition and authority
 
 Supply concurrency-safe `Authenticator`, `Authorizer`, `Mapper` and `Store`

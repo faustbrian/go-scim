@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/faustbrian/go-authentication/v2 v2.0.2-0.20261015052822-d9f5132c7f68
 	github.com/faustbrian/go-identity v0.0.0-20261101175215-789096fff1c1
-	github.com/faustbrian/go-organization v0.0.0-20261029050316-02c55d2b5bc0
+	github.com/faustbrian/go-organization v0.0.0-20261129043710-ed1c92858607
 	golang.org/x/text v0.42.0
 )
 

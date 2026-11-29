@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the exact-version managed connection deletion request and redacted
+  cascade result contracts. Local denial and pending, unknown, limited, and
+  completed cleanup are distinct; this does not enable a deletion executor.
+
 - Describe the explicit Bulk-only profile without advertising filter or sort
   support. Preserve supported Bulk child PATCH/ETags and effective limits.
 

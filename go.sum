@@ -20,8 +20,8 @@ github.com/faustbrian/go-identity/session v0.0.0-20261027043115-28187890dc06 h1:
 github.com/faustbrian/go-identity/session v0.0.0-20261027043115-28187890dc06/go.mod h1:4881V+LxKRjNfZ8KZn7Xne258cP8IZZUPZGZd4TU/uc=
 github.com/faustbrian/go-jsonrpc v1.1.1 h1:vxUzoj5o2CvlXtQDRKbyb8aP9FXvE+j937jEWMARORc=
 github.com/faustbrian/go-jsonrpc v1.1.1/go.mod h1:thOSBE3KGGNbPHY/OcreIcDPwusQ273v61n6TlmJdxE=
-github.com/faustbrian/go-organization v0.0.0-20261029050316-02c55d2b5bc0 h1:R8ecs57TQqoC7dHBlFhKh3hja1qelvvVzdN5xajQgsw=
-github.com/faustbrian/go-organization v0.0.0-20261029050316-02c55d2b5bc0/go.mod h1:8EBHPVyBEdcoI0/3fOdwKPj/8YgQcjUtAcIPROGg5Ro=
+github.com/faustbrian/go-organization v0.0.0-20261129043710-ed1c92858607 h1:oNzxo1JfQpzHVECoY7an4v8PQdlUMRf4tbX+n5DjwDQ=
+github.com/faustbrian/go-organization v0.0.0-20261129043710-ed1c92858607/go.mod h1:8EBHPVyBEdcoI0/3fOdwKPj/8YgQcjUtAcIPROGg5Ro=
 github.com/faustbrian/go-password/v2 v2.0.2-0.20261015050515-4eb0fefa60ff h1:8BIB469appqyn79T6j/sJQAS3dN6+budadfpPLwtqIg=
 github.com/faustbrian/go-password/v2 v2.0.2-0.20261015050515-4eb0fefa60ff/go.mod h1:Tqc83xc8RVAsi6JAW3dkKM1OFVos7cfayeNHBbWstsA=
 github.com/faustbrian/go-secret-envelope/v2 v2.0.1 h1:1GHj2WZhKZihdhlbsU12o7T5kaA9z7IOy/1RQGu3RhA=
