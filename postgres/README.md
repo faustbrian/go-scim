@@ -43,6 +43,15 @@ its bearer once; retry, Get and List return only the safe record. Keep the
 bearer with the exact directory provider and use it with
 `ExecuteManagedProvisioning` for User Create, Get, List and conditional Delete.
 
+`ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
+it does not activate an administrator operation. Apply its unused, increasing
+versions after `ManagedConnectionsMigrationSource`: create empty admission
+storage, expand the state check without scanning rows, then validate it in a
+separate transaction. The migration uses a bounded lock wait and no backfill.
+Keep the history on code rollback so previously admitted denial and cascade
+records are not lost. Do not enable a deletion writer before the history and
+the updated compatibility set are installed.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

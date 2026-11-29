@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add forward-only managed connection deletion admission storage and a distinct
+  pending connection state. Installing the history changes no existing record
+  and does not enable a deletion executor.
+
 - Expose authorized Bulk-only capability discovery and the same effective page
   limit used by the native executor.
 
