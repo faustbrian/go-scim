@@ -53,7 +53,12 @@ func (w *managedConnectionWriter) provisionedVersionService(pool *database.Pool,
 			return managedBearerDigest(scope, credentialID, key, candidate), true
 		},
 	}
-	return newService(pool, c, w.config.Keyring)
+	service, err := newService(pool, c, w.config.Keyring)
+	if err != nil {
+		return nil, err
+	}
+	service.fenceSSOProviderDeletion = w.fenceSSOProviderDeletion
+	return service, nil
 }
 
 const managedRemoveMembership = "remove-membership"

@@ -66,6 +66,15 @@ kernel request-key/prepared-input histories must already be installed.
 
 #### Retire a managed connection during enterprise provider deletion
 
+For the managed SSO profile, install the organization adapter's provider
+source deletion migration on the same primary, then use
+`WithSSOProviderDeletionFence` for managed writes and provisioning. A committed
+tombstone denies that provider's bearer and new connection/rotation work before
+any per-connection retirement. Unavailable tombstone storage denies use too.
+The selected service retains the native organization epoch fence so a protected
+write cannot continue with authority captured before deletion. Administrative
+reads still follow their original policy, and unrelated providers are unaffected.
+
 The SSO deletion owner selects
 `SSOProviderDeletionConnectionRetirementOperation` and its descriptor in the
 existing native coordinator. It binds the original cascade and generation,

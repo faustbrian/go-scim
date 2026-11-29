@@ -74,6 +74,9 @@ func (s *ManagedConnectionService) PrepareConnectionRotate(ctx context.Context, 
 	if err != nil {
 		return identity.Command{}, err
 	}
+	if err := p.requireLiveSSOProvider(ctx, input); err != nil {
+		return identity.Command{}, err
+	}
 	command, err := p.originalCommand(input)
 	if err != nil {
 		return identity.Command{}, err
@@ -112,6 +115,9 @@ func (s *ManagedConnectionService) ConnectionRotate(ctx context.Context, request
 	}
 	input, err := p.openInput(ctx, b, wire)
 	if err != nil {
+		return ConnectionRotateResult{}, err
+	}
+	if err := p.requireLiveSSOProvider(ctx, input); err != nil {
 		return ConnectionRotateResult{}, err
 	}
 	if err := p.acceptCommand(input, request.Command); err != nil {

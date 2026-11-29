@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opt managed SSO provisioning and credential issuance into immediate denial
+  from the exact provider tombstone before connection retirement.
+
 - Retire an exact provider-managed connection in borrowed SSO deletion Work.
   Revoke its bearer without removing directory data or original history.
 

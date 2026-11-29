@@ -116,6 +116,9 @@ func (b *protocolBridge) Authenticate(ctx context.Context, credential authentica
 	if err != nil || organizationCredential != strconv.FormatUint(observed.CredentialVersion, 10) {
 		return scim.Connection{}, identity.ForbiddenError{}
 	}
+	if err := s.requireLiveSSOProvider(ctx); err != nil {
+		return scim.Connection{}, err
+	}
 	authority, err := s.authority.Get(ctx, c.authorityScope())
 	if err != nil || strconv.FormatUint(authority.Version, 10) != epoch {
 		return scim.Connection{}, identity.ForbiddenError{}

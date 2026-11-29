@@ -75,6 +75,12 @@ func captureManagedCreateAuthority(ctx context.Context, source *Service, admin m
 	if observed.Version != view.Organization.Version || observed.Actor != view.Actor {
 		return managedCreateAuthority{}, identity.ForbiddenError{}
 	}
+	// Capture the organization version before the tombstone read. Both the
+	// source tombstone and successor version commit together, so the existing
+	// Work fence rejects an observation that spans a concurrent deletion.
+	if err := source.requireLiveSSOProvider(ctx); err != nil {
+		return managedCreateAuthority{}, err
+	}
 	provisioning, err := source.authority.Get(ctx, c.authorityScope())
 	if err != nil {
 		return managedCreateAuthority{}, managedCreateAuthorityError(ctx, err)

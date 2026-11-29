@@ -35,6 +35,12 @@ func (s *Service) recheckRead(ctx context.Context, i *invocation) error {
 	if err != nil || !s.matchConnection(version, epoch, organizationCredential, credential, state, digest, profile, expiry, i.epoch, i.organization.CredentialVersion) || !now.Before(i.connection.AuthorityValidUntil) || !now.Before(expiry) || !liveConnection(ctx, i.connection) {
 		return identity.ForbiddenError{}
 	}
+	if err := s.requireLiveSSOProvider(ctx); err != nil {
+		return err
+	}
+	if !liveConnection(ctx, i.connection) {
+		return identity.ForbiddenError{}
+	}
 	return nil
 }
 
