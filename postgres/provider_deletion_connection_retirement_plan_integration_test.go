@@ -129,6 +129,52 @@ func TestSSOProviderConnectionRetirementRepresentativePlans(t *testing.T) {
 		}
 	}
 	t.Log("incremental adapter work per command: exact connection lock before mutation and at final check, one conditional UPDATE, and two existing organization/member authority fences; original-command replay uses kernel journal without connection mutation; no new index, scan or fanout")
+
+	t.Run("inventory", func(t *testing.T) {
+		list := listSSOProviderConnectionInventorySQL
+		prepareManagedPointQuery(t, f, connection, "retirement-inventory", list, []uint32{25, 25, 25, 25, 20})
+		valid := func(row []any) bool {
+			return len(row) == 4 && row[0] != "" && row[1] == "1" && (row[2] == "active" || row[2] == "revoked") && row[3] == true
+		}
+		for _, tc := range []struct {
+			name, org, provider string
+			want                int
+		}{
+			{"dense", dense, "retirement-plan-provider", 64},
+			{"sparse", sparse, "retirement-plan-provider", 3},
+			{"foreign-provider", dense, "another-provider", 0},
+		} {
+			args := []any{tenant, tc.org, tc.provider, "", int64(64)}
+			measureManagedPointQuery(t, f, connection, tc.name, list, args, tc.want, 64, []string{"connections", "managed_connections"}, valid)
+		}
+		if _, err := connection.Exec(f.ctx, `UPDATE scim.connections SET state='revoked'
+ WHERE tenant_id=$1 AND organization_id=$2 AND provider_id='retirement-plan-provider'`, tenant, dense); err != nil {
+			t.Fatal("populate dense retired-only history", err)
+		}
+		args := []any{tenant, dense, "retirement-plan-provider", "", int64(64)}
+		measureManagedPointQuery(t, f, connection, "retired-dense-first-page", list, args, 64, 64, []string{"connections", "managed_connections"}, func(row []any) bool {
+			return valid(row) && row[2] == "revoked"
+		})
+		// Check physical buffer work immediately after the retired-state
+		// transition. An active-only index returned zero rows but still hit
+		// more than eight thousand blocks in this same partition.
+		var tail string
+		if err := connection.QueryRow(f.ctx, `SELECT max(connection_id) FROM scim.connections
+ WHERE tenant_id=$1 AND organization_id=$2 AND provider_id='retirement-plan-provider'`, tenant, dense).Scan(&tail); err != nil {
+			t.Fatal("locate the populated fixture's final retained connection", err)
+		}
+		args[3] = tail
+		measureManagedPointQuery(t, f, connection, "empty-dense-history", list, args, 0, 64, []string{"connections", "managed_connections"}, valid)
+		var wire []byte
+		if err := connection.QueryRow(f.ctx, `EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) `+list, args...).Scan(&wire); err != nil {
+			t.Fatal(err)
+		}
+		plan := parseBulkQueryPlan(t, wire)
+		if !strings.Contains(string(wire), "connections_pkey") || plan.Plan.SharedHits+plan.Plan.SharedRead > 32 {
+			t.Fatalf("completed keyset traversed retired history: %s", plan.sanitized(t))
+		}
+		t.Logf("inventory cost: indexed organization tombstone and at-most-64-row primary-key page. Populated empty physical plan: %s", plan.sanitized(t))
+	})
 }
 
 func measureSSOProviderRetirementUpdate(t *testing.T, f *nativeFixture, connection *pgx.Conn, args []any, want int64) {

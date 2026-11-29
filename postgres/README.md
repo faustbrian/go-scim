@@ -91,6 +91,14 @@ unknown result must be recovered from the original native command, not from
 the connection's current state. This adapter retires one connection; it does
 not scan the provider, close the SCIM consumer or attest remote-system cleanup.
 
+For bounded provider-wide discovery, `ListSSOProviderConnectionInventory` on the
+selected service reads at most 64 connections using the existing primary key.
+Start with an empty ID, then pass the last returned ID to continue. Retired and
+active rows keep their addresses; active configured rows remain visible as
+unmanaged and must not count as settled. No schema change is required. The
+SSO owner must retain progress from the beginning and validate completion
+under the original deletion command; an empty page is not proof of retirement.
+
 For an explicit admitted read, select `ExecuteManagedAdmittedRead` with that
 issued bearer, the exact tenant and a nonnil `scim.ProtocolAdmission` gate.
 Only User Get and List are selected. The gate runs once after current native

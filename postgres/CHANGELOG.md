@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Page one deleted provider's SCIM connections by the existing primary key.
+  Distinguish active managed, active configured, and retained retired rows.
+
 - Opt managed SSO provisioning and credential issuance into immediate denial
   from the exact provider tombstone before connection retirement.
 
