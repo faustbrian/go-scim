@@ -138,6 +138,15 @@ This selection does not add a rate engine, validate managed bearer storage,
 implement HTTP routes, or enable search, Groups, discovery or writes. Ordinary
 `Execute` and sibling services retain their existing behavior.
 
+`UsersService.ExecuteAdmittedSearch(ctx, request, gate)` separately selects only
+`UserSearch`. It uses the existing bounded `SearchRequest` body parser and
+filter, sort, pagination and projection plan, then calls the required gate once
+after current bearer/operation authority and before the scoped Store snapshot.
+The same redacted denial/retry, original deadline and final disclosure fences
+apply, including cancellation, expiry and protocol reentry through the gate's
+context. It adds no query translation, mixed/Group search, HTTP route or write;
+ordinary search and the Get/List admission selection remain unchanged.
+
 `GroupsService.ExecuteAdmittedRead(ctx, request, gate)` separately selects
 `GroupGet` and `GroupList` only, after current bearer authentication and
 operation authorization and before GroupStore Get/snapshot or projection.

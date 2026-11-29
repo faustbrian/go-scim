@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add opt-in UserSearch-only admission after the existing bounded SearchRequest
+  parsing and current bearer/operation authority, before its scoped snapshot.
+  Preserve filter/sort/page/projection semantics, redacted quota denials and
+  original deadline/disclosure fences; ordinary and Get/List paths are unchanged.
+
 - Add the redacted original `ConnectionUpdateResult` contract for managed
   mapping changes without bearer material or renewed authority.
 

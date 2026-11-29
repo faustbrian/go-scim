@@ -179,6 +179,11 @@ func (s *protocolService) executeWithUsersAdmission(parent context.Context, r Re
 		if e != nil {
 			return Response{}, e
 		}
+		if admit != nil && r.Operation == UserSearch {
+			if denial := s.admitUsersOperation(ctx, c, admit); denial != nil {
+				return Response{}, denial
+			}
+		}
 		out, err = s.list(ctx, c, p)
 	case s.profile.get:
 		if !safeID(r.ResourceID) {
