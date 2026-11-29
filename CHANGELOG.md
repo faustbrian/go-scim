@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add canonical nonsecret managed `TokenID` validation and the closed
+  `TokenRevocation` propagation result contract.
+
 - Add explicit conditional GroupDelete admission after current bearer/operation
   authority and bounded target, strong If-Match, empty-body and query preflight,
   before command or Store effects. Preserve original canonical headerless and

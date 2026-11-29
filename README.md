@@ -13,6 +13,13 @@ The optional [organization mapping module](organization/README.md) selects
 exact configured Group/User edges for the SSO-owned native reconciliation
 workflow; it does not infer team roles or change global accounts.
 
+`TokenID` identifies one exact managed bearer generation, not its secret or
+permission. `ParseTokenID` validates its canonical nonzero 128-bit spelling.
+`TokenRevocation` distinguishes revoked, already revoked, propagation pending
+and unknown outcomes; zero is invalid. The optional native adapter selects
+individual managed bearer revocation without deleting the connection or its
+directory contributions; see [managed provisioning](postgres/README.md#managed-connection-provisioning).
+
 ## Durable command admission
 
 The service proposes a random `WriteIntent.CommandID`, but `Store.Prepare` owns
