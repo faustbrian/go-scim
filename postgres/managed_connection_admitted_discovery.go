@@ -21,10 +21,28 @@ import (
 // Request and gate are borrowed for this bounded call. The gate must honor its
 // original deadline and retain no context or detached work.
 func (s *ManagedConnectionService) ExecuteManagedAdmittedDiscovery(ctx context.Context, tenant identity.TenantID, request scim.Request, maximumMembers int, admit scim.ProtocolAdmission) (scim.Response, error) {
+	return s.executeManagedDiscovery(ctx, tenant, request, maximumMembers, nil, admit)
+}
+
+// ExecuteManagedAdmittedServiceProviderConfig reads the selected no-Bulk
+// capabilities for an issued managed bearer in its exact tenant. Use a
+// selection derived from the mounted routes and the same trusted Group
+// member limit as those routes. Both User and Group policies authorize the
+// exact operation before one synchronous admission and are checked again
+// with the original native authority before disclosure. The effective page
+// limit comes from this connection. No resource or command is read or written.
+// The request and gate are borrowed for this bounded call as in
+// ExecuteManagedAdmittedDiscovery; no Bulk or catalog operation is selected.
+func (s *ManagedConnectionService) ExecuteManagedAdmittedServiceProviderConfig(ctx context.Context, tenant identity.TenantID, request scim.Request, maximumMembers int, capabilities scim.ServiceProviderCapabilities, admit scim.ProtocolAdmission) (scim.Response, error) {
+	return s.executeManagedDiscovery(ctx, tenant, request, maximumMembers, &capabilities, admit)
+}
+
+func (s *ManagedConnectionService) executeManagedDiscovery(ctx context.Context, tenant identity.TenantID, request scim.Request, maximumMembers int, capabilities *scim.ServiceProviderCapabilities, admit scim.ProtocolAdmission) (scim.Response, error) {
 	if s == nil || ctx == nil || s.writer == nil || admit == nil {
 		return scim.Response{}, scim.NewError(503, "")
 	}
-	if !managedCatalogOperation(request.Operation) {
+	providerConfig := capabilities != nil
+	if !managedDiscoveryOperation(request.Operation, providerConfig) {
 		return scim.Response{}, scim.NewError(501, "")
 	}
 	if maximumMembers < 0 || maximumMembers > scim.DefaultGroupMembers {
@@ -44,27 +62,38 @@ func (s *ManagedConnectionService) ExecuteManagedAdmittedDiscovery(ctx context.C
 	configured := source.config()
 	users := &protocolBridge{service: source}
 	groups := &protocolBridge{service: source, groups: true}
-	policy := managedCatalogAuthorizer{service: source}
-	combined, err := scim.NewCombinedService(scim.CombinedConfig{
+	policy := managedDiscoveryAuthorizer{service: source, providerConfig: providerConfig}
+	config := scim.CombinedConfig{
 		UserStore: users, UserMapper: users, GroupStore: groups, GroupMapper: groups,
 		Authenticator: users, Authorizer: policy, Limits: configured.Limits,
 		GroupMembers: maximumMembers, BaseURL: configured.BaseURL, RequestTimeout: configured.MaximumDuration,
-	})
+	}
+	if providerConfig {
+		// A selection may advertise mixed Search. Bind the same real owner as
+		// mixed Search uses; the discovery call never invokes that snapshot.
+		config.RootSnapshotter = managedRootSearchBridge{service: source}
+	}
+	combined, err := scim.NewCombinedService(config)
 	if err != nil {
 		return scim.Response{}, scim.NewError(503, "")
 	}
 
-	return source.executeProtocol(ctx, request, func(ctx context.Context, input scim.Request) (scim.Response, error) {
-		response, err := combined.ExecuteAdmittedDiscovery(ctx, input, func(ctx context.Context) *scim.Error {
-			return admit(ctx, scim.ProtocolClient{ID: configured.ActorID, TenantID: configured.Scope.TenantID})
-		})
+	gate := func(ctx context.Context) *scim.Error {
+		return admit(ctx, scim.ProtocolClient{ID: configured.ActorID, TenantID: configured.Scope.TenantID})
+	}
+	return source.executeProtocol(ctx, request, func(ctx context.Context, input scim.Request) (response scim.Response, err error) {
+		if providerConfig {
+			response, err = combined.ExecuteAdmittedServiceProviderConfig(ctx, input, *capabilities, gate)
+		} else {
+			response, err = combined.ExecuteAdmittedDiscovery(ctx, input, gate)
+		}
 		if err != nil {
 			var denial *scim.Error
-			if !errors.As(err, &denial) || denial == nil || denial.StatusCode() != 404 {
+			if providerConfig || !errors.As(err, &denial) || denial == nil || denial.StatusCode() != 404 {
 				return scim.Response{}, err
 			}
 		}
-		// Catalog rendering does not read a resource, so it cannot inherit the
+		// Discovery rendering does not read a resource, so it cannot inherit the
 		// resource readers' post-query authority check. Fence both data and a
 		// looked-up miss here, without reauthenticating or renewing freshness.
 		i, invocationErr := currentInvocation(ctx)
@@ -91,7 +120,10 @@ func (s *ManagedConnectionService) ExecuteManagedAdmittedDiscovery(ctx context.C
 	})
 }
 
-func managedCatalogOperation(operation scim.Operation) bool {
+func managedDiscoveryOperation(operation scim.Operation, providerConfig bool) bool {
+	if providerConfig {
+		return operation == scim.ServiceProviderConfig
+	}
 	switch operation {
 	case scim.SchemasList, scim.SchemaGet, scim.ResourceTypesList, scim.ResourceTypeGet:
 		return true
@@ -100,11 +132,14 @@ func managedCatalogOperation(operation scim.Operation) bool {
 	}
 }
 
-type managedCatalogAuthorizer struct{ service *Service }
+type managedDiscoveryAuthorizer struct {
+	service        *Service
+	providerConfig bool
+}
 
-func (a managedCatalogAuthorizer) Authorize(ctx context.Context, connection scim.Connection, operation scim.Operation, target string) error {
+func (a managedDiscoveryAuthorizer) Authorize(ctx context.Context, connection scim.Connection, operation scim.Operation, target string) error {
 	i, err := currentInvocation(ctx)
-	if err != nil || connection != i.connection || !liveConnection(ctx, connection) || !managedCatalogOperation(operation) {
+	if err != nil || connection != i.connection || !liveConnection(ctx, connection) || !managedDiscoveryOperation(operation, a.providerConfig) {
 		return identity.ForbiddenError{}
 	}
 	if err := a.service.decide(ctx, string(operation), target, "identity.scim.user"); err != nil {

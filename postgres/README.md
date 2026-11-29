@@ -51,6 +51,14 @@ unknown targets consume one admission and return not found only while the
 connection is still authorized. Catalog reads neither fetch directory resource
 payloads nor select ServiceProviderConfig or Bulk.
 
+Select `ExecuteManagedAdmittedServiceProviderConfig` separately for a no-Bulk
+surface. Pass a `scim.ServiceProviderCapabilities` derived from the mounted
+routes and the same Group member limit. Both resource policies authorize the
+exact read, one gate receives the current configured client and tenant, and
+the original native authority is checked before disclosing the effective page
+limit and capability flags. No resource or command is queried. The catalog
+and legacy Bulk discovery retain their existing selections.
+
 Call `ConnectionUpdate` with the exact organization, provider, connection ID,
 expected version, selected mappings, `RemoveMembership` policy and required
 idempotency key. A fresh native administrator session with explicit

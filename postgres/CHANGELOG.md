@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Admit independent managed no-Bulk ServiceProviderConfig through the existing
+  scoped bearer, both resource policies and final native authority fence.
+
 - Admit the managed Schema and ResourceType catalog with both resource policies
   and current native authority before disclosure, without querying resource
   payloads or changing directory state.
