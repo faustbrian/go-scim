@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the redacted original `ConnectionUpdateResult` contract for managed
+  mapping changes without bearer material or renewed authority.
+
 - Add canonical nonsecret managed `TokenID` validation and the closed
   `TokenRevocation` propagation result contract.
 

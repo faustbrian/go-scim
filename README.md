@@ -20,6 +20,11 @@ and unknown outcomes; zero is invalid. The optional native adapter selects
 individual managed bearer revocation without deleting the connection or its
 directory contributions; see [managed provisioning](postgres/README.md#managed-connection-provisioning).
 
+`ConnectionUpdateResult` contains only the original redacted connection
+successor. The native adapter's keyed `ConnectionUpdate` can enable or disable
+the optional `displayName` mapping for subsequent provisioning with the same
+bearer; it retains required `userName` and enforced `RemoveMembership`.
+
 ## Durable command admission
 
 The service proposes a random `WriteIntent.CommandID`, but `Store.Prepare` owns
