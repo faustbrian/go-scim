@@ -273,6 +273,17 @@ version semantics retain their existing owners. This does not enable ordinary
 managed Group execution, Group search/writes/discovery, a quota engine, new SQL
 or HTTP routes; User admission and provisioning selections are unchanged.
 
+`ExecuteManagedAdmittedRootSearch(ctx, tenant, request, maximumMembers, gate)`
+selects only mixed root Search. A currently issued managed bearer must be
+allowed by both `identity.scim.search` policy decisions, on the
+`identity.scim.user` and `identity.scim.group` resources. The configured client
+passes one admission after native query planning. Both partitions are scoped
+to the original connection and preflight their combined count and bytes before
+resource decoding in one read-only repeatable-read transaction. Install the
+same Groups history and select the same explicit member ceiling as Group Search.
+The ordinary and admitted single-resource entry points do not enable mixed
+Search.
+
 `ExecuteManagedAdmittedGroupSearch(ctx, tenant, request, maximumMembers, gate)`
 separately selects only GroupSearch for an actual issued current managed bearer
 and exact tenant. It uses the same trusted explicit member ceiling and existing

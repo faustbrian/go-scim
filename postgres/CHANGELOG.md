@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opt into managed mixed root Search with dual native policy, one admission and
+  one bounded PostgreSQL snapshot across Users and Groups.
+
 - Add explicit GroupSearch-only admission for an actual issued current managed
   bearer and exact tenant, with the existing trusted member ceiling and private
   configured client. Validate SearchRequest/Group query/current authority before
