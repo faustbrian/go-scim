@@ -75,6 +75,16 @@ The selected service retains the native organization epoch fence so a protected
 write cannot continue with authority captured before deletion. Administrative
 reads still follow their original policy, and unrelated providers are unaffected.
 
+Before recording a provider-wide connection scan, install
+`SSOProviderConnectionAdmissionFenceMigrationSource` after the SCIM base and
+organization provider-source deletion migrations on the same primary. The
+database guard covers both managed and configured inserts, including from older
+binaries. It serializes new connection admission with the organization row
+used for deletion and rejects only new addresses for that exact deleted source.
+Existing connections are unchanged; keep the guard installed on application
+rollback. This guard does not replace runtime bearer denial or settle existing
+connections.
+
 The SSO deletion owner selects
 `SSOProviderDeletionConnectionRetirementOperation` and its descriptor in the
 existing native coordinator. It binds the original cascade and generation,
@@ -97,7 +107,7 @@ For bounded provider-wide discovery, `ListSSOProviderConnectionInventory` on the
 selected service reads at most 64 connections using the existing primary key.
 Start with an empty ID, then pass the last returned ID to continue. Retired and
 active rows keep their addresses; active configured rows remain visible as
-unmanaged and must not count as settled. No schema change is required. The
+unmanaged and must not count as settled. The inventory query needs no new index. The
 SSO owner must retain progress from the beginning and validate completion
 under the original deletion command; an empty page is not proof of retirement.
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Optionally fence new SCIM connection inserts for a deleted enterprise
+  provider at the shared PostgreSQL boundary. Cover older configured and
+  managed writers without changing existing connections.
+
 - Accept the exact connection as the retirement event subject while retaining
   the original cascade binding and compatibility with cascade-bound commands.
 

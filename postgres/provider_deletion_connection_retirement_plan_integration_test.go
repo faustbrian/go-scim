@@ -3,6 +3,8 @@
 package scimpostgres
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -174,6 +176,164 @@ func TestSSOProviderConnectionRetirementRepresentativePlans(t *testing.T) {
 			t.Fatalf("completed keyset traversed retired history: %s", plan.sanitized(t))
 		}
 		t.Logf("inventory cost: indexed organization tombstone and at-most-64-row primary-key page. Populated empty physical plan: %s", plan.sanitized(t))
+	})
+
+	t.Run("admission-fence", func(t *testing.T) {
+		measureSSOProviderConnectionAdmissionFence(t, f, connection, tenant, foreign, dense, sparse)
+	})
+}
+
+func measureSSOProviderConnectionAdmissionFence(t *testing.T, f *nativeFixture, connection *pgx.Conn, tenant, foreign, dense, sparse string) {
+	t.Helper()
+	targets := []struct{ name, organization, provider string }{
+		{"dense", dense, "retirement-plan-provider"},
+		{"sparse", sparse, "retirement-plan-provider"},
+	}
+	for _, target := range targets {
+		measureSSOProviderConnectionInsert(t, f, connection, target.name+"/baseline", tenant, target.organization, target.provider, false, false)
+	}
+	installSSOProviderConnectionAdmissionFenceFixture(t, f)
+	if _, err := connection.Exec(f.ctx, `INSERT INTO organization.organizations(tenant_id,organization_id,slug,name,state,version,member_count,owner_count,credential_version)
+ SELECT $1,'admission-org-'||i,'admission-org-'||i,'Admission plan','active',1,1,1,1 FROM generate_series(1,2000) i`, foreign); err != nil {
+		t.Fatal("populate organization lock index", err)
+	}
+	if _, err := connection.Exec(f.ctx, `INSERT INTO organization.provider_role_sources(tenant_id,organization_id,provider_id,generation,mapping_version,active)
+ SELECT $1,$2,'admission-provider-'||i,1,1,true FROM generate_series(1,8000) i
+ UNION ALL SELECT $3,'admission-org-'||i,'retirement-plan-provider',1,1,true FROM generate_series(1,2000) i
+ UNION ALL SELECT $1,$2,'retirement-plan-provider',1,1,true`, tenant, dense, foreign); err != nil {
+		t.Fatal("populate provider-source index", err)
+	}
+	if _, err := connection.Exec(f.ctx, `SELECT organization.project_provider_role_source_deletion($1,$2,$3,1,1,$4)`,
+		tenant, dense, "admission-deleted-provider", bytes.Repeat([]byte{0x63}, 16)); err != nil {
+		t.Fatal("insert the exact deleted source using native projection", err)
+	}
+	if _, err := connection.Exec(f.ctx, `ANALYZE organization.organizations; ANALYZE organization.provider_role_sources`); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("guard corpus adds 2,000 organizations and 10,002 provider sources; warm independent statement cost, with contention verified separately")
+	// Substitute positional bindings for the trigger's NEW fields, retaining
+	// the same predicates, locking and column types on the nested statements.
+	const ownerLock = `SELECT 1 FROM organization.organizations
+ WHERE tenant_id=$1 AND organization_id=$2 FOR SHARE`
+	prepareManagedPointQuery(t, f, connection, "admission-owner-lock", ownerLock, []uint32{25, 25})
+	one := func(row []any) bool { return len(row) == 1 && row[0] == int32(1) }
+	for _, target := range targets {
+		measureManagedPointQuery(t, f, connection, target.name+"-owner", ownerLock, []any{tenant, target.organization}, 1, 1, []string{"organizations"}, one)
+		measureSSOProviderAdmissionTombstone(t, f, connection, target.name+"-not-deleted", []any{tenant, target.organization, target.provider}, false)
+		measureSSOProviderConnectionInsert(t, f, connection, target.name+"/guarded", tenant, target.organization, target.provider, true, false)
+	}
+	measureSSOProviderAdmissionTombstone(t, f, connection, "deleted", []any{tenant, dense, "admission-deleted-provider"}, true)
+	measureSSOProviderConnectionInsert(t, f, connection, "dense/deleted", tenant, dense, "admission-deleted-provider", true, true)
+}
+
+func measureSSOProviderAdmissionTombstone(t *testing.T, f *nativeFixture, connection *pgx.Conn, name string, args []any, deleted bool) {
+	t.Helper()
+	const query = `SELECT EXISTS (SELECT FROM organization.provider_role_sources
+ WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND deletion_cascade_id IS NOT NULL)`
+	prepareManagedPointQuery(t, f, connection, "admission-tombstone-"+name, query, []uint32{25, 25, 25})
+	var wire []byte
+	if err := connection.QueryRow(f.ctx, `EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) `+query, args...).Scan(&wire); err != nil {
+		t.Fatal("explain exact source tombstone lookup", err)
+	}
+	plan := parseBulkQueryPlan(t, wire)
+	var indexed bool
+	var examined float64
+	var visit func(bulkQueryPlanNode)
+	visit = func(node bulkQueryPlanNode) {
+		if node.Index == "provider_role_sources_pkey" {
+			indexed = true
+			examined += (node.Rows + node.Filtered) * node.Loops
+		}
+		for _, child := range node.Plans {
+			visit(child)
+		}
+	}
+	visit(plan.Plan)
+	if !indexed || examined > 1 || plan.Plan.SharedHits+plan.Plan.SharedRead > 12 {
+		t.Fatal("tombstone check exceeded one indexed source row", plan.sanitized(t))
+	}
+	var samples [3]time.Duration
+	for sample := range samples {
+		var got bool
+		start := time.Now()
+		if err := connection.QueryRow(f.ctx, query, args...).Scan(&got); err != nil || got != deleted {
+			t.Fatal("tombstone check returned the wrong disposition", err)
+		}
+		samples[sample] = time.Since(start)
+	}
+	t.Logf("%s tombstone=%t examined=%.0f plan=%s client samples=%v", name, deleted, examined, plan.sanitized(t), samples)
+}
+
+func measureSSOProviderConnectionInsert(t *testing.T, f *nativeFixture, connection *pgx.Conn, name, tenant, organization, provider string, guarded, denied bool) {
+	t.Helper()
+	syntheticDigest := bytes.Repeat([]byte{0x64}, 32)
+	args := []any{tenant, organization, provider, "AAAAAAAAAAAAAAAAAAAABQ", "retirement-plan-credential",
+		syntheticDigest, syntheticDigest, time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond), "1", "1", "AAAAAAAAAAAAAAAAAAAABg", syntheticDigest}
+	const explain = `EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) `
+	oids := []uint32{25, 25, 25, 25, 25, 17, 17, 1184, 25, 25, 25, 17}
+	for _, prefix := range []string{"", explain} {
+		description, err := connection.PgConn().Prepare(f.ctx, "", prefix+managedCreateBindingSQL, oids)
+		if err != nil || !slices.Equal(description.ParamOIDs, oids) {
+			t.Fatal("prepare actual native Work bindings for managed INSERT", err)
+		}
+	}
+	codecs := pgtype.NewMap()
+	values, formats := make([][]byte, len(args)), make([]int16, len(args))
+	for i, value := range args {
+		formats[i] = pgtype.BinaryFormatCode
+		var err error
+		values[i], err = codecs.Encode(oids[i], formats[i], value, nil)
+		if err != nil {
+			t.Fatal("encode actual Work binding", i, err)
+		}
+	}
+	t.Logf("%s managed INSERT exact SQL=%s; Work parameter OIDs=%v", name, managedCreateBindingSQL, oids)
+	withBulkMutationPlanTransaction(t, f.ctx, connection, func(tx pgx.Tx) {
+		for sample := range 5 {
+			savepoint, err := tx.Begin(f.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			if sample == 0 && !denied {
+				result := connection.PgConn().ExecParams(f.ctx, explain+managedCreateBindingSQL, values, oids, formats, nil).Read()
+				if result.Err != nil || len(result.Rows) != 1 || len(result.Rows[0]) != 1 {
+					t.Fatal("explain managed binding INSERT", result.Err)
+				}
+				var entries []struct {
+					bulkQueryPlan
+					Triggers []struct {
+						Name  string `json:"Trigger Name"`
+						Time  float64
+						Calls uint64
+					}
+				}
+				if err := json.Unmarshal(result.Rows[0][0], &entries); err != nil || len(entries) != 1 {
+					t.Fatal("decode managed binding INSERT plan", err)
+				}
+				var calls uint64
+				var triggerMS float64
+				for _, trigger := range entries[0].Triggers {
+					if trigger.Name == "scim_provider_connection_admission_fence" {
+						calls, triggerMS = trigger.Calls, trigger.Time
+					}
+				}
+				if (guarded && calls != 1) || (!guarded && calls != 0) {
+					t.Fatalf("%s unexpected guard calls: %d", name, calls)
+				}
+				t.Logf("%s managed INSERT trigger calls=%d time=%.3fms plan=%s", name, calls, triggerMS, entries[0].sanitized(t))
+			} else {
+				result := connection.PgConn().ExecParams(f.ctx, managedCreateBindingSQL, values, oids, formats, nil).Read()
+				elapsed := time.Since(start)
+				if denied && !managedMigrationSQLState(result.Err, "23514") || !denied && (result.Err != nil || result.CommandTag.RowsAffected() != 1) {
+					t.Fatal("unexpected scoped INSERT result", result.CommandTag, result.Err)
+				}
+				t.Logf("%s managed INSERT sample=%d elapsed=%s denied=%t", name, sample, elapsed, denied)
+			}
+			if err := savepoint.Rollback(f.ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
 	})
 }
 
