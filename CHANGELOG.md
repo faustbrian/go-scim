@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add explicit combined catalog admission for Schemas list/get and ResourceTypes
+  list/get after current authority and bounded profile validation. Reuse the
+  original catalog/bounds and one guarded synchronous gate before lookup,
+  including valid unknown IDs, without changing ordinary discovery,
+  ServiceProviderConfig, Bulk or sibling operations.
+
 - Add explicit combined root Search admission after current authority and typed
   mixed query planning, before one scoped RootSnapshotter read. Preserve global
   filter/sort/page/projection semantics, original deadlines, redacted denials and

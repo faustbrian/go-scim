@@ -97,6 +97,21 @@ Identical shared schema IDs are listed once; conflicting descriptors and
 unencodable combined collections fail construction. Existing single-resource
 constructors retain their own discovery and behavior.
 
+`CombinedService.ExecuteAdmittedDiscovery(ctx, request, gate)` separately selects
+only `SchemasList`, `SchemaGet`, `ResourceTypesList` and `ResourceTypeGet` from
+that same combined catalog. Current bearer/operation authority and bounded
+profile validation precede one required synchronous gate, before catalog lookup
+or disclosure. The profile rejects bodies, queries, conditional versions and
+client idempotency keys. Collections have no target; document targets are literal
+schema URNs or safe resource-type IDs. Structurally valid unknown IDs consume
+admission before 404, and lookup remains case-sensitive. Existing extension
+deduplication, RFC envelopes, catalog bounds, original deadlines, redacted
+denial/retry and descendant-context reentry/final disclosure fences apply.
+The gate must honor its context, retain no invocation or detached work and invoke
+no protocol execution. This selection adds no authority, resource read, quota
+engine, native storage or HTTP route. Ordinary discovery, ServiceProviderConfig,
+Bulk and sibling admission selections remain unchanged.
+
 Combined root `.search` is available only with an explicit `RootSnapshotter`
 owning one complete bounded mixed User/Group transaction or immutable view.
 The same public Execute surface performs schema-aware filtering, sorting,
