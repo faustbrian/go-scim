@@ -62,11 +62,19 @@ func (s *ManagedConnectionService) ObserveConnectionDeletionBulk(ctx context.Con
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	connection := scope.Connection
 	rows, err := s.pool.Raw().Query(ctx, observeConnectionDeletionBulkSQL,
-		string(connection.TenantID), string(connection.OrganizationID), string(connection.ProviderID), string(connection.ProviderConnectionID),
-		string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10), strconv.FormatUint(scope.AggregateVersion, 10), scope.TriggerEventID,
-		string(after), int64(limit)+1)
+		append(scope.args(), string(after), int64(limit)+1)...)
+	return readConnectionDeletionBulkPage(ctx, rows, err, after, limit)
+}
+
+func (s ConnectionDeletionBulkScope) args() []any {
+	c := s.Connection
+	return []any{string(c.TenantID), string(c.OrganizationID), string(c.ProviderID), string(c.ProviderConnectionID),
+		string(s.CascadeID), strconv.FormatUint(s.Generation, 10), strconv.FormatUint(s.AggregateVersion, 10), s.TriggerEventID}
+}
+
+func readConnectionDeletionBulkPage(ctx context.Context, rows connectionInventoryRows, err error, after identity.CommandID, limit uint16) (ConnectionDeletionBulkPage, error) {
+	var zero ConnectionDeletionBulkPage
 	if err != nil {
 		return zero, managedConnectionReadError(ctx, err)
 	}

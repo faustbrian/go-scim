@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Checkpoint a pending deletion's retained Bulk scan in the original Identity
+  command transaction. Resume from the last terminal prefix without skipping
+  incomplete parents, acknowledging cleanup, or erasing data.
+
 - Observe retained Bulk work for one exact pending deletion generation using
   a bounded parent-key page and a concurrently installed scope index. The
   observation neither advances the cascade nor authorizes erasure.
