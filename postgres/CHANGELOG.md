@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settle a ready Bulk child with a proven original dependency-failure
+  rollback, without rewriting its original receipt or audit.
+
 - Let an exact SSO directory-sync Start fence the original configured
   SCIM source during Apply and commit. Do not lend provisioning authority or
   change the existing child command contracts.

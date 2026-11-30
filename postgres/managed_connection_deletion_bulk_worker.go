@@ -121,6 +121,7 @@ type managedBulkProgressWorker struct {
 	actor          managedDeletionActor
 	scope          ConnectionDeletionBulkProgressScope
 	child          *ConnectionDeletionUnstartedBulkChildScope
+	abortedChild   bool
 	registry       *kernel.ContributorRegistry
 	input          bulkProgressWorkerInput
 	command        identity.Command
@@ -129,6 +130,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.abortedChild {
+		return kernel.SCIMDeletionAbortedBulkChildDescriptor()
+	}
 	if p.child != nil {
 		return kernel.SCIMDeletionUnstartedBulkChildDescriptor()
 	}
@@ -140,6 +144,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.abortedChild {
+		return kernel.SCIMDeletionAbortedBulkChildOperation()
+	}
 	if p.child != nil {
 		return kernel.SCIMDeletionUnstartedBulkChildOperation()
 	}
@@ -185,7 +192,11 @@ func (p *managedBulkProgressWorker) recordID() string {
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
 	if p.child != nil {
-		return "scim_connection_delete_unstarted_bulk_child", kernel.LifecyclePlan{EventType: "scim.connection_deletion_bulk_child_settled.v1", AfterVersion: 1}
+		subject := "scim_connection_delete_unstarted_bulk_child"
+		if p.abortedChild {
+			subject = "scim_connection_delete_aborted_bulk_child"
+		}
+		return subject, kernel.LifecyclePlan{EventType: "scim.connection_deletion_bulk_child_settled.v1", AfterVersion: 1}
 	}
 	return bulkWorkerSubject, p.scope.Transition()
 }

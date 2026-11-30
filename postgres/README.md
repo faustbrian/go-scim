@@ -115,6 +115,14 @@ Current or retired original claims remain unresolved here. Keep the optional
 column on code rollback. The operation does not run original provisioning
 work, settle other children, acknowledge cleanup or close the cascade.
 
+For a previously claimed child, use
+`SettleConnectionDeletionAbortedBulkChild` only after its original
+journal proves a definitive dependency-failure rollback. The native
+operation matches the locked child and its create allocation or retained
+mutation binding. It preserves the original journal, receipt and audit and
+writes its own keyed settlement using the same marker migration. Typed denials,
+retired claims and pending or uncertain outcomes are not converted to 503.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

@@ -206,7 +206,7 @@ func measureManagedDeletionUnstartedRead(t *testing.T, f *managedConnectionAdmin
 	for sample := range 4 {
 		start := time.Now()
 		var got managedDeletionUnstartedPlanRow
-		err := tx.QueryRow(f.ctx, statement, args...).Scan(&got.status, &got.code, &got.marker, &got.ready)
+		err := tx.QueryRow(f.ctx, statement, args...).Scan(&got.status, &got.code, &got.marker, &got.ready, nil)
 		elapsed := time.Since(start)
 		if want == nil {
 			if err != pgx.ErrNoRows {

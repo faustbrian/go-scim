@@ -21,7 +21,8 @@ type bulkProgressWorkerInput struct {
 	At        time.Time
 	Authority managedDeleteAuthority
 	// Keep unchanged serialized custody for existing progress attempts.
-	Child *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
+	Child        *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
+	AbortedChild bool                                       `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -53,7 +54,7 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	if err != nil {
 		return nil, err
 	}
-	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child}
+	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child, AbortedChild: p.abortedChild}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
 		return nil, err
@@ -102,7 +103,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 	canonical, err := json.Marshal(x)
 	defer clear(canonical)
 	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID || x.Scope != p.scope ||
-		(x.Child == nil) != (p.child == nil) || x.Child != nil && *x.Child != *p.child ||
+		(x.Child == nil) != (p.child == nil) || x.Child != nil && *x.Child != *p.child || x.AbortedChild != p.abortedChild ||
 		x.At.IsZero() || !x.At.Before(x.Authority.ValidUntil) {
 		return identity.UnavailableError{}
 	}

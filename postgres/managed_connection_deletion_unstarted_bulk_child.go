@@ -37,6 +37,12 @@ type ConnectionDeletionUnstartedBulkChildSettlement struct {
 func (s *ManagedConnectionService) SettleConnectionDeletionUnstartedBulkChild(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
 	key identity.IdempotencyKey) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
+	return s.settleConnectionDeletionBulkChild(ctx, auth, scope, key, false)
+}
+
+func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context.Context,
+	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
+	key identity.IdempotencyKey, abortedChild bool) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
 	var zero ConnectionDeletionUnstartedBulkChildSettlement
 	if ctx == nil || s == nil || s.writer == nil {
 		return zero, ErrInvalidConfiguration
@@ -51,7 +57,7 @@ func (s *ManagedConnectionService) SettleConnectionDeletionUnstartedBulkChild(ct
 	if err != nil {
 		return zero, err
 	}
-	p.child = &scope
+	p.child, p.abortedChild = &scope, abortedChild
 	original, err := p.run(ctx, key, fields)
 	if err != nil {
 		return zero, err
@@ -98,10 +104,11 @@ func (s ConnectionDeletionUnstartedBulkChildScope) args() []any {
 }
 
 type unstartedBulkChildEvidence struct {
-	status string
-	code   int
-	owner  identity.CommandID
-	ready  bool
+	status            string
+	code              int
+	owner             identity.CommandID
+	ready             bool
+	allocatedRecordID string
 }
 
 func (e unstartedBulkChildEvidence) settledBy(id identity.CommandID) bool {
@@ -112,7 +119,7 @@ func readUnstartedBulkChild(ctx context.Context, rows connectionInventoryRows, e
 	var evidence unstartedBulkChildEvidence
 	var owner string
 	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error {
-		return row.Scan(&evidence.status, &evidence.code, &owner, &evidence.ready)
+		return row.Scan(&evidence.status, &evidence.code, &owner, &evidence.ready, &evidence.allocatedRecordID)
 	})
 	if err != nil {
 		return unstartedBulkChildEvidence{}, managedConnectionReadError(ctx, err)
@@ -140,7 +147,7 @@ func (p *managedBulkProgressWorker) settleChild(ctx context.Context, w kernel.Wo
 		current.owner != "" || current.code != 0 {
 		return identity.ConflictError{}
 	}
-	if err := w.RequireSCIMDeletionUnstartedBulkChild(ctx, p, command, scope.ChildID); err != nil {
+	if err := p.requireOriginalChildOutcome(ctx, w, command, current.allocatedRecordID); err != nil {
 		return err
 	}
 	count, err := w.Exec(ctx, connectionDeletionUnstartedChildSettleSQL, string(scope.ParentID),
@@ -162,6 +169,13 @@ func (p *managedBulkProgressWorker) requireChildSettlement(ctx context.Context, 
 	}
 	if !current.settledBy(p.input.CommandID) {
 		return identity.ConflictError{}
+	}
+	return p.requireOriginalChildOutcome(ctx, w, command, current.allocatedRecordID)
+}
+
+func (p *managedBulkProgressWorker) requireOriginalChildOutcome(ctx context.Context, w kernel.Work, command identity.Command, recordID string) error {
+	if p.abortedChild {
+		return w.RequireSCIMDeletionAbortedBulkChild(ctx, p, command, p.child.ParentID, p.child.ChildID, recordID)
 	}
 	return w.RequireSCIMDeletionUnstartedBulkChild(ctx, p, command, p.child.ChildID)
 }
@@ -199,7 +213,7 @@ const connectionDeletionUnstartedChildReadySQL = bulkPriorComponentsReady + `
 
 const connectionDeletionUnstartedChildProjectionSQL = `)
  SELECT child.status,COALESCE(child.result_code,0),COALESCE(child.deletion_settlement_command_id,''),
-        (NOT child.cyclic AND ` + connectionDeletionUnstartedChildReadySQL + `)
+        (NOT child.cyclic AND ` + connectionDeletionUnstartedChildReadySQL + `),child.resource_id
  FROM target t JOIN scim.bulk_requests parent ON parent.parent_id=$9
  JOIN scim.bulk_children child ON child.parent_id=parent.parent_id AND child.ordinal=$10::smallint AND child.command_id=$11
  WHERE parent.tenant_id=$1 AND parent.organization_id=$2 AND parent.provider_id=$3 AND parent.connection_id=$4`
