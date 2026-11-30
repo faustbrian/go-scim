@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Allow a separately authorized retention command to remove only the revoked
+  SCIM bearer verifier after a current clear hold and exact cleanup checkpoints.
+  Preserve the disabled connection, local records and original recovery history.
+
 - Record ordered managed SCIM deletion hold decisions under separate current
   privacy-administrator authority. Keep the original deletion admission and
   retained data unchanged.

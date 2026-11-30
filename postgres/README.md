@@ -163,6 +163,32 @@ no decision alone authorizes erasure or completes the cascade. An exact
 same-key retry returns its original revision after current authentication
 and authorization. Keep the migration and history on application rollback.
 
+To remove a pending connection's revoked bearer verifier, first install
+`ConnectionDeletionVerifierDispositionMigrationSource` after the hold, Audit,
+SSO, and organization checkpoint histories. Apply both forward migration
+versions before enabling the operation. The expansion changes only metadata
+and adds an empty checkpoint table; the second migration validates the rule
+that active and ordinarily revoked connections still require a verifier.
+Leave both changes in place when rolling back application code.
+
+Select `WithConnectionDeletionVerifierDisposition` with a dedicated retention
+policy for `ConnectionDeletionVerifierDispositionPermission`. Bind the policy
+to the exact tenant, connection, original cascade and trigger, clear hold
+revision, and material `credential-verifier`. Update the same kernel actor
+authorization version when that permission changes, and select the native
+command in the existing managed admission policy. Neither ordinary SCIM
+administration nor a hold release grants this permission automatically.
+
+Call `DisposeConnectionDeletionVerifier` with the original scope, current
+clear revision and an idempotency key. It checks the accepted SSO retirement,
+organization preservation at an exhausted Bulk revision, and audit checkpoint
+before atomically removing the verifier and recording one audited disposition.
+Retry an uncertain result with the same still-authorized session, request and
+key; a historical retry can succeed after a later hold without changing data.
+This keeps the connection disabled and preserves mappings, directory
+resources, local accounts and original recovery evidence. It does not purge
+older storage copies, acknowledge the SCIM consumer, or complete deletion.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with
