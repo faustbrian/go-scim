@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Record ordered managed SCIM deletion hold decisions under separate current
+  privacy-administrator authority. Keep the original deletion admission and
+  retained data unchanged.
+
 - Record one signed SCIM organization-bridge preservation acknowledgement
   after accepted SSO retirement and exhausted scoped Bulk work. Keep local
   identities, memberships, teams, roles and attribution unchanged, and leave

@@ -50,6 +50,7 @@ type ManagedConnectionService struct {
 	deletionAudit        *managedDeletionAuditKeys
 	deletionSSO          *managedDeletionSSOKeys
 	deletionOrganization *managedDeletionOrganizationKeys
+	deletionHoldPolicy   authorization.Service
 }
 
 func (*ManagedConnectionService) Format(s fmt.State, _ rune) {

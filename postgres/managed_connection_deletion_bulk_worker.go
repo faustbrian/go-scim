@@ -126,6 +126,7 @@ type managedBulkProgressWorker struct {
 	auditAck        *managedDeletionAuditAck
 	ssoAck          *managedDeletionSSOAck
 	organizationAck *managedDeletionOrganizationAck
+	holdDecision    *managedDeletionHold
 	registry        *kernel.ContributorRegistry
 	input           bulkProgressWorkerInput
 	command         identity.Command
@@ -134,6 +135,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.holdDecision != nil {
+		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-hold-decision", Version: 1}
+	}
 	if p.organizationAck != nil {
 		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-organization-ack", Version: 1}
 	}
@@ -157,6 +161,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.holdDecision != nil {
+		return connectionDeletionHoldOperation()
+	}
 	if p.organizationAck != nil {
 		return connectionDeletionOrganizationOperation()
 	}
@@ -206,7 +213,7 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
-	if p.ssoAck != nil || p.organizationAck != nil {
+	if p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil {
 		return string(p.scope.Inventory.Connection.ProviderConnectionID)
 	}
 	if p.auditAck != nil {
@@ -219,6 +226,10 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if p.holdDecision != nil {
+		return "scim_connection_deletion_hold", kernel.LifecyclePlan{EventType: "scim.connection_deletion_hold.decided.v1",
+			BeforeVersion: p.scope.ExpectedRevision, AfterVersion: p.scope.ExpectedRevision + 1}
+	}
 	if p.organizationAck != nil {
 		return "scim_connection_deletion_organization", kernel.LifecyclePlan{EventType: "scim.connection_deletion_organization.acknowledged.v1", AfterVersion: 1}
 	}
@@ -306,6 +317,12 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return identity.FeatureReceipt{}, err
 	}
+	if p.holdDecision != nil {
+		if err := p.applyDeletionHold(ctx, w); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		return p.receipt(), nil
+	}
 	if p.organizationAck != nil {
 		if err := p.applyDeletionOrganization(ctx, w); err != nil {
 			return identity.FeatureReceipt{}, err
@@ -342,7 +359,11 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	if p.organizationAck != nil {
+	if p.holdDecision != nil {
+		if err := p.requireDeletionHold(ctx, w); err != nil {
+			return err
+		}
+	} else if p.organizationAck != nil {
 		if err := p.requireDeletionOrganization(ctx, w); err != nil {
 			return err
 		}
@@ -378,6 +399,9 @@ func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kern
 }
 
 func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+	if p.holdDecision != nil {
+		return p.recoverDeletionHold(ctx, w)
+	}
 	if p.organizationAck != nil {
 		return p.recoverDeletionOrganization(ctx, w)
 	}
@@ -421,7 +445,7 @@ func (p *managedBulkProgressWorker) execute(ctx context.Context, c *kernel.Coord
 		}
 		result, err = c.Commit(work, applied)
 		if err != nil {
-			if (p.ssoAck != nil || p.organizationAck != nil) && result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
+			if (p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil) && result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
 				return identity.UnknownCommitError{CommandID: binding.CommandID}
 			}
 			return err

@@ -143,6 +143,26 @@ the same key and does not re-sign. Missing or conflicting audit evidence
 cannot acknowledge. This leaves the connection denied and the cascade
 pending; it is not a terminal deletion or erasure operation.
 
+For a managed deletion's hold decisions, apply
+`ConnectionDeletionHoldDecisionMigrationSource` after the nullable admission
+hold migration, then select
+`WithConnectionDeletionHoldDecisions` with a dedicated privacy policy. The
+policy must bind `privacy-administrator` to the exact tenant, connection,
+cascade, expected hold revision and requested state. The host must advance
+the same kernel actor-authorization version if that permission changes.
+Ordinary SCIM administrative authority remains necessary and is not
+sufficient. The existing managed command policy must also select the hold
+operation; no HTTP route is mounted by this option.
+
+Invoke `RecordConnectionDeletionHold` with revision zero for the first
+decision, or the latest revision for a subsequent change. Use only opaque
+references and safe reason codes; do not pass case notes. The native command
+records each explicit held or clear decision with audit and outbox effects.
+It preserves the original admission state; absence never means clear, and
+no decision alone authorizes erasure or completes the cascade. An exact
+same-key retry returns its original revision after current authentication
+and authorization. Keep the migration and history on application rollback.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with
