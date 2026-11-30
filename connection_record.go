@@ -186,33 +186,51 @@ func (s MappingSet) Entries() []Mapping { return slices.Clone(s.entries) }
 // the released credential observation Connection. It carries no bearer,
 // credential digest or authority freshness. The zero record is invalid.
 type ConnectionRecord struct {
-	scope    ConnectionScope
-	mappings MappingSet
-	policy   DeprovisionPolicy
-	version  uint64
+	scope            ConnectionScope
+	mappings         MappingSet
+	policy           DeprovisionPolicy
+	version          uint64
+	mappingsDisposed bool
 }
 
 // NewConnectionRecord validates a detached managed snapshot. Durable binding,
 // permission, and enforcement of its selected policy remain owner operations.
 func NewConnectionRecord(scope ConnectionScope, mappings MappingSet, policy DeprovisionPolicy, version uint64) (ConnectionRecord, error) {
+	return newConnectionRecord(scope, mappings, policy, version, false)
+}
+
+// NewConnectionRecordWithDisposedMappings builds a detached administrative
+// projection of a retired connection whose mappings the storage owner has
+// already removed. It carries no mappings and grants no provisioning, deletion,
+// or hold authority. Only the storage owner can prove the persisted disposition.
+func NewConnectionRecordWithDisposedMappings(scope ConnectionScope, policy DeprovisionPolicy, version uint64) (ConnectionRecord, error) {
+	return newConnectionRecord(scope, MappingSet{}, policy, version, true)
+}
+
+func newConnectionRecord(scope ConnectionScope, mappings MappingSet, policy DeprovisionPolicy, version uint64, disposed bool) (ConnectionRecord, error) {
 	for _, id := range [...]string{string(scope.TenantID), string(scope.OrganizationID), string(scope.ProviderConnectionID)} {
 		if _, err := identity.ParseSubjectID(id); err != nil {
 			return ConnectionRecord{}, failure(400, "invalidValue")
 		}
 	}
 	provider := string(scope.ProviderID)
-	if !boundedConnectionASCII(provider) || !safeID(provider) || len(mappings.entries) == 0 || version == 0 ||
+	if !boundedConnectionASCII(provider) || !safeID(provider) || (len(mappings.entries) == 0) != disposed || version == 0 ||
 		(policy != Suspend && policy != RemoveMembership && policy != DeleteIdentity) {
 		return ConnectionRecord{}, failure(400, "invalidValue")
 	}
-	return ConnectionRecord{scope: scope, mappings: mappings, policy: policy, version: version}, nil
+	return ConnectionRecord{scope: scope, mappings: mappings, policy: policy, version: version, mappingsDisposed: disposed}, nil
 }
 
 // Scope returns the exact managed ownership partition.
 func (r ConnectionRecord) Scope() ConnectionScope { return r.scope }
 
-// Mappings returns the immutable configured mappings.
+// Mappings returns the immutable configured mappings. It is empty when an
+// administrative projection explicitly reports MappingsDisposed.
 func (r ConnectionRecord) Mappings() MappingSet { return r.mappings }
+
+// MappingsDisposed identifies explicit removal of the mappings from this
+// administrative projection. It does not indicate aggregate deletion.
+func (r ConnectionRecord) MappingsDisposed() bool { return r.mappingsDisposed }
 
 // DeprovisionPolicy returns the declared disposition, not proof of execution.
 func (r ConnectionRecord) DeprovisionPolicy() DeprovisionPolicy { return r.policy }

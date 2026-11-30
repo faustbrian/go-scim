@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Represent a retired connection whose provisioning mappings were removed as
+  a distinct administrative projection. Ordinary connection records still
+  require nonempty mappings.
+
 - Add the exact-version managed connection deletion request and redacted
   cascade result contracts. Local denial and pending, unknown, limited, and
   completed cleanup are distinct; this does not enable a deletion executor.
