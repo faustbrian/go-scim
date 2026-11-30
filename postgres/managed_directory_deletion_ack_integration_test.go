@@ -13,6 +13,8 @@ import (
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	"github.com/faustbrian/go-identity/session"
+	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 	scim "github.com/faustbrian/go-scim"
 )
 
@@ -164,7 +166,47 @@ func managedDirectoryDeletionAcknowledgementCommand(t *testing.T, f *managedConn
 	if p.mode == "different human actor" {
 		binding.ActorID = "different-human"
 	}
-	p.command, err = identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields})
+	if strings.HasPrefix(p.mode, "mapped ") {
+		original, originalErr := sessionpg.OriginalSessionFields(admin.session.Session)
+		if originalErr != nil {
+			t.Fatal("map the real authenticated administrator session", originalErr)
+		}
+		// These are the scalar inputs emitted by PrepareCommandCounters. This
+		// source guard does not own the SSO counter plan or grant rate allowance.
+		auxiliary := append(original,
+			identity.FeatureField{Name: "counter.network", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "192.0.2.1"}},
+			identity.FeatureField{Name: "counter.session", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: ""}},
+			identity.FeatureField{Name: "counter.prepared-at", Value: identity.FeatureValue{Kind: identity.FeatureTime, Time: time.Now().UTC().Truncate(time.Microsecond)}},
+			identity.FeatureField{Name: "counter.key-versions", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: []byte{0, 0, 0, 1}}})
+		switch p.mode {
+		case "mapped missing session":
+			auxiliary = auxiliary[len(original):]
+		case "mapped incomplete session":
+			auxiliary = auxiliary[1:]
+		case "mapped unknown session field":
+			auxiliary = append(auxiliary, identity.FeatureField{Name: "source-session.unexpected", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "value"}})
+		case "mapped unknown counter field":
+			auxiliary = append(auxiliary, identity.FeatureField{Name: "counter.unexpected", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "value"}})
+		}
+		for index := range auxiliary {
+			if p.mode == "mapped anonymous session" && auxiliary[index].Name == "source-session.authentication.kind" {
+				auxiliary[index].Value = identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: uint64(session.AuthenticationAnonymous)}
+			}
+			if auxiliary[index].Name == strings.TrimPrefix(p.mode, "mapped malformed ") {
+				auxiliary[index].Value = identity.FeatureValue{Kind: identity.FeatureBool, Bool: true}
+			}
+		}
+		for index := range auxiliary {
+			if auxiliary[index].Name == strings.TrimPrefix(p.mode, "mapped missing ") {
+				auxiliary = append(auxiliary[:index:index], auxiliary[index+1:]...)
+				break
+			}
+		}
+		fields = append(fields, auxiliary...)
+		p.command, err = identity.NewFeatureSessionCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields}, f.admin.Bearer)
+	} else {
+		p.command, err = identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: operation, Fields: fields})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +246,12 @@ func managedDirectoryDeletionAcknowledgementCommand(t *testing.T, f *managedConn
 func TestManagedDirectoryDeletionAcknowledgementFencesExactAdmissionInNativeWork(t *testing.T) {
 	cases := []struct{ name, changedField string }{
 		{name: "exact pending admission"},
+		{name: "mapped exact pending admission"},
+		{name: "mapped missing session"},
+		{name: "mapped incomplete session"},
+		{name: "mapped anonymous session"},
+		{name: "mapped unknown session field"},
+		{name: "mapped unknown counter field"},
 		{name: "foreign selector"},
 		{name: "still-active sibling"},
 		{name: "wrong operation"},
@@ -222,6 +270,11 @@ func TestManagedDirectoryDeletionAcknowledgementFencesExactAdmissionInNativeWork
 	}
 	for _, field := range []string{"tenant", "organization", "provider", "connection", "cascade", "trigger-event", "generation", "aggregate-version"} {
 		cases = append(cases, struct{ name, changedField string }{name: "mismatched original " + field, changedField: "connection-deletion." + field})
+	}
+	for _, field := range []string{"counter.network", "counter.session", "counter.prepared-at", "counter.key-versions"} {
+		cases = append(cases,
+			struct{ name, changedField string }{name: "mapped missing " + field},
+			struct{ name, changedField string }{name: "mapped malformed " + field})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -254,7 +307,7 @@ func TestManagedDirectoryDeletionAcknowledgementFencesExactAdmissionInNativeWork
 			before := managedDirectoryDeletionSourceState(t, f)
 			result, err := executeDirectorySourceWork(f.ctx, coordinator, owner.command, plan)
 			wantEffects, wantFinal := 0, 0
-			if tc.name == "exact pending admission" {
+			if tc.name == "exact pending admission" || tc.name == "mapped exact pending admission" {
 				wantEffects, wantFinal = 1, 1
 				if err != nil || result.Outcome != identity.CommitOutcomeCommitted || owner.applyErr != nil || owner.finalErr != nil ||
 					result.Feature == nil || result.Feature.BeforeVersion != 0 || result.Feature.AfterVersion != 1 {

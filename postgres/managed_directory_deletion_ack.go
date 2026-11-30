@@ -3,18 +3,22 @@ package scimpostgres
 import (
 	"context"
 	"reflect"
+	"strings"
 
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 )
 
 // RequirePendingDeletionForAcknowledgement locks the original pending managed
 // deletion inside the registered SSO standalone acknowledgement Work. The SSO
 // owner must independently recheck current human authorization and propagate
 // rejection from both ApplyFeature and CheckFeatureCommit. Acquire this SCIM
-// fence before SSO-owned locks. The exact V1 acknowledgement command carries
-// only PendingDeletionFields and uses the provider connection as its record.
+// fence before SSO-owned locks. The exact V1 command uses the provider connection
+// as its record and carries PendingDeletionFields, optionally with the complete
+// canonical original-session and four counter fields from the native SSO owner.
+// Those auxiliary fields are scoped input, not bearer or rate-limit authority.
 // Success proves only SCIM admission: it supplies no signed proof, provisioning
 // permission, acknowledgement mutation, or cascade closure.
 func (s *ManagedDirectoryStartSource) RequirePendingDeletionForAcknowledgement(ctx context.Context, w kernel.Work,
@@ -56,10 +60,6 @@ func matchesDirectoryPendingDeletionAcknowledgementCommand(w kernel.Work, owner 
 		binding.ActorKind != authorization.SubjectUser || binding.UserID == "" || binding.ActorID != identity.ActorID(binding.UserID) {
 		return false
 	}
-	// Unlike generation cleanup, this V1 profile has no additional command inputs.
-	if len(spec.Fields) != len(fields) {
-		return false
-	}
 	for _, expected := range fields {
 		found := false
 		for _, field := range spec.Fields {
@@ -72,5 +72,53 @@ func matchesDirectoryPendingDeletionAcknowledgementCommand(w kernel.Work, owner 
 			return false
 		}
 	}
-	return true
+	return matchesDirectoryDeletionAcknowledgementAuxiliaryFields(binding, spec.Fields, fields)
+}
+
+func matchesDirectoryDeletionAcknowledgementAuxiliaryFields(binding identity.CommandBinding, fields, scopeFields []identity.FeatureField) bool {
+	var originalSession []identity.FeatureField
+	var counterFields int
+	for _, field := range fields {
+		scopeField := false
+		for _, expected := range scopeFields {
+			if field.Name == expected.Name {
+				scopeField = true
+				break
+			}
+		}
+		if scopeField {
+			continue
+		}
+		if strings.HasPrefix(field.Name, "source-session.") {
+			originalSession = append(originalSession, field)
+			continue
+		}
+		switch field.Name {
+		case "counter.network", "counter.session":
+			if field.Value.Kind != identity.FeatureText {
+				return false
+			}
+		case "counter.prepared-at":
+			if field.Value.Kind != identity.FeatureTime {
+				return false
+			}
+		case "counter.key-versions":
+			if field.Value.Kind != identity.FeatureBytes {
+				return false
+			}
+		default:
+			return false
+		}
+		counterFields++ // FeatureCommand rejects duplicate field names.
+	}
+	if len(fields) == len(scopeFields) {
+		return true
+	}
+	if counterFields != 4 {
+		return false
+	}
+	// Reconstruct through the session owner to reject omissions, unknown names,
+	// anonymous sessions and noncanonical union data without asserting authority.
+	_, err := sessionpg.OriginalSessionFromFields(binding.TenantID, binding.UserID, originalSession)
+	return err == nil
 }
