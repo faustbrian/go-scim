@@ -132,6 +132,17 @@ an original lock held by another writer does not release the blocker. Retry an
 uncertain cleanup result with the same key; after a definitive failed attempt,
 use a new key. This does not run the original provisioning command.
 
+To apply the pending deletion's audit consumer, install
+`ConnectionDeletionAuditAcknowledgementMigrationSource` after deletion
+admission and select `WithConnectionDeletionAuditAcknowledgements` with a
+dedicated current signing key and its retained versions. An authorized
+administrator calls `AcknowledgeConnectionDeletionAudit` for the original
+scope and trigger. It verifies the retained original audit and commits one
+signed checkpoint. An exact retry from the original current session uses
+the same key and does not re-sign. Missing or conflicting audit evidence
+cannot acknowledge. This leaves the connection denied and the cascade
+pending; it is not a terminal deletion or erasure operation.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

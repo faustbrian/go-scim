@@ -123,6 +123,7 @@ type managedBulkProgressWorker struct {
 	child          *ConnectionDeletionUnstartedBulkChildScope
 	abortedChild   bool
 	recoverGroup   bool
+	auditAck       *managedDeletionAuditAck
 	registry       *kernel.ContributorRegistry
 	input          bulkProgressWorkerInput
 	command        identity.Command
@@ -131,6 +132,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.auditAck != nil {
+		return kernel.SCIMConnectionDeletionAuditAcknowledgementDescriptor()
+	}
 	if p.abortedChild {
 		return kernel.SCIMDeletionAbortedBulkChildDescriptor()
 	}
@@ -145,6 +149,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.auditAck != nil {
+		return kernel.SCIMConnectionDeletionAuditAcknowledgementOperation()
+	}
 	if p.abortedChild {
 		return kernel.SCIMDeletionAbortedBulkChildOperation()
 	}
@@ -185,6 +192,9 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
+	if p.auditAck != nil {
+		return p.auditAck.original.ConnectionID
+	}
 	if p.child != nil {
 		return p.child.recordID()
 	}
@@ -192,6 +202,9 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if p.auditAck != nil {
+		return "scim_connection_deletion_audit", kernel.LifecyclePlan{EventType: "scim.connection_deletion_audit.acknowledged.v1", AfterVersion: 1}
+	}
 	if p.child != nil {
 		subject := "scim_connection_delete_unstarted_bulk_child"
 		if p.abortedChild {
@@ -206,6 +219,9 @@ func (p *managedBulkProgressWorker) compose() (*kernel.Coordinator, error) {
 	audits, err := auditpg.NewIdentityContributor(auditpg.Config{})
 	if err != nil {
 		return nil, err
+	}
+	if p.auditAck != nil {
+		p.auditAck.signer = audits
 	}
 	outbox, err := lifecyclepg.NewContributor()
 	if err != nil {
@@ -267,6 +283,12 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return identity.FeatureReceipt{}, err
 	}
+	if p.auditAck != nil {
+		if err := p.applyDeletionAudit(ctx, w, command); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		return p.receipt(), nil
+	}
 	if p.child != nil {
 		if err := p.settleChild(ctx, w, command); err != nil {
 			return identity.FeatureReceipt{}, err
@@ -285,7 +307,11 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	if p.child != nil {
+	if p.auditAck != nil {
+		if err := p.requireDeletionAudit(ctx, w, command); err != nil {
+			return err
+		}
+	} else if p.child != nil {
 		if err := p.requireChildSettlement(ctx, w, command); err != nil {
 			return err
 		}
@@ -309,6 +335,9 @@ func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kern
 }
 
 func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+	if p.auditAck != nil {
+		return p.recoverDeletionAudit(ctx, w)
+	}
 	if p.child != nil {
 		return p.recoverChildSettlement(ctx, w)
 	}

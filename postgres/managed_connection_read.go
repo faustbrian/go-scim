@@ -47,6 +47,7 @@ type ManagedConnectionService struct {
 	organizations *organizationpg.Repository
 	config        ManagedConnectionServiceConfig
 	writer        func() *managedConnectionWriter
+	deletionAudit *managedDeletionAuditKeys
 }
 
 func (*ManagedConnectionService) Format(s fmt.State, _ rune) {

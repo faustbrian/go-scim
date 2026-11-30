@@ -21,9 +21,11 @@ type bulkProgressWorkerInput struct {
 	At        time.Time
 	Authority managedDeleteAuthority
 	// Keep unchanged serialized custody for existing progress attempts.
-	Child        *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
-	AbortedChild bool                                       `json:",omitempty"`
-	RecoverGroup bool                                       `json:",omitempty"`
+	Child           *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
+	AbortedChild    bool                                       `json:",omitempty"`
+	RecoverGroup    bool                                       `json:",omitempty"`
+	AuditOriginal   identity.CommandID                         `json:",omitempty"`
+	AuditKeyVersion uint32                                     `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -56,6 +58,10 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 		return nil, err
 	}
 	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child, AbortedChild: p.abortedChild, RecoverGroup: p.recoverGroup}
+	if p.auditAck != nil {
+		x.AuditOriginal = p.auditAck.original.OriginalCommandID
+		x.AuditKeyVersion = p.actor.service.deletionAudit.current
+	}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
 		return nil, err
@@ -106,6 +112,14 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID || x.Scope != p.scope ||
 		(x.Child == nil) != (p.child == nil) || x.Child != nil && *x.Child != *p.child || x.AbortedChild != p.abortedChild ||
 		x.RecoverGroup != p.recoverGroup || x.At.IsZero() || !x.At.Before(x.Authority.ValidUntil) {
+		return identity.UnavailableError{}
+	}
+	if p.auditAck == nil {
+		if x.AuditOriginal != "" || x.AuditKeyVersion != 0 {
+			return identity.UnavailableError{}
+		}
+	} else if x.AuditOriginal != p.auditAck.original.OriginalCommandID || x.AuditKeyVersion == 0 ||
+		p.actor.service.deletionAudit.keys[x.AuditKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
 		return identity.UnavailableError{}
 	}
 	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)

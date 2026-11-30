@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Apply and replay one signed audit acknowledgement for an exact pending
+  managed connection deletion. Require the original retained audit; keep
+  the connection denied without completing the cascade.
+
 - Select an exact managed connection as a trusted, bearer-free SSO Start
   source. Fresh proof requires the current live owner; a reconstructed
   selector can still participate in exact historical SSO replay.
