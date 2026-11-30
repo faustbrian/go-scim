@@ -75,7 +75,12 @@ func (s ConnectionDeletionBulkProgressScope) Fields() ([]identity.FeatureField, 
 	if s.Transition() == (kernel.LifecyclePlan{}) {
 		return nil, ErrInvalidConfiguration
 	}
-	i, c := s.Inventory, s.Inventory.Connection
+	return append(s.Inventory.featureFields(),
+		identity.FeatureField{Name: "connection-deletion.bulk-revision", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: s.ExpectedRevision}}), nil
+}
+
+func (i ConnectionDeletionBulkScope) featureFields() []identity.FeatureField {
+	c := i.Connection
 	text := func(name, value string) identity.FeatureField {
 		return identity.FeatureField{Name: name, Value: identity.FeatureValue{Kind: identity.FeatureText, Text: value}}
 	}
@@ -91,8 +96,7 @@ func (s ConnectionDeletionBulkProgressScope) Fields() ([]identity.FeatureField, 
 		text("connection-deletion.trigger-event", i.TriggerEventID),
 		number("connection-deletion.generation", i.Generation),
 		number("connection-deletion.aggregate-version", i.AggregateVersion),
-		number("connection-deletion.bulk-revision", s.ExpectedRevision),
-	}, nil
+	}
 }
 
 // AdvanceConnectionDeletionBulkProgress checkpoints at most one bounded page

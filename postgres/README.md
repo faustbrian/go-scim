@@ -104,6 +104,17 @@ This bounded native worker installs no scheduler or route and does not
 settle unfinished children, acknowledge cleanup, close the cascade, or
 authorize erasure. Keep its immutable history on application rollback.
 
+Install `ConnectionDeletionBulkChildSettlementMigrationSource` separately,
+after the Bulk result history, before enabling
+`SettleConnectionDeletionUnstartedBulkChild`. Validate its new constraint
+with `ConnectionDeletionBulkChildSettlementValidationMigrationSource` in
+a later migration. An authorized administrator can then settle one exact
+ready acyclic child whose original command has no permanent claim. It becomes
+failed with status 503 and can no longer block a checkpoint for that parent.
+Current or retired original claims remain unresolved here. Keep the optional
+column on code rollback. The operation does not run original provisioning
+work, settle other children, acknowledge cleanup or close the cascade.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

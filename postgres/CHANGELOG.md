@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Settle one eligible unstarted Bulk child during pending connection
+  deletion. The separate cleanup command retains an exact failed result,
+  releases its blocker and cannot settle claimed or uncertain child work.
+
 - Run one native Bulk cleanup checkpoint attempt as a fresh SCIM
   administrator. Exact keyed retries recover the original result; an
   unfinished child still prevents that scan from advancing over it.
