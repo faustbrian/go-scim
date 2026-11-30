@@ -128,6 +128,7 @@ type managedBulkProgressWorker struct {
 	organizationAck     *managedDeletionOrganizationAck
 	holdDecision        *managedDeletionHold
 	verifierDisposition bool
+	mappingDisposition  bool
 	registry            *kernel.ContributorRegistry
 	input               bulkProgressWorkerInput
 	command             identity.Command
@@ -136,6 +137,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.mappingDisposition {
+		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-mapping-disposition", Version: 1}
+	}
 	if p.verifierDisposition {
 		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-verifier-disposition", Version: 1}
 	}
@@ -165,6 +169,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.mappingDisposition {
+		return connectionDeletionMappingOperation()
+	}
 	if p.verifierDisposition {
 		return connectionDeletionVerifierOperation()
 	}
@@ -220,7 +227,7 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
-	if p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition {
+	if p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition || p.mappingDisposition {
 		return string(p.scope.Inventory.Connection.ProviderConnectionID)
 	}
 	if p.auditAck != nil {
@@ -233,6 +240,9 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if p.mappingDisposition {
+		return "scim_connection_deletion_mappings", kernel.LifecyclePlan{EventType: "scim.connection_deletion_mappings.disposed.v1", AfterVersion: 1}
+	}
 	if p.verifierDisposition {
 		return "scim_connection_deletion_verifier", kernel.LifecyclePlan{EventType: "scim.connection_deletion_verifier.disposed.v1", AfterVersion: 1}
 	}
@@ -327,6 +337,12 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return identity.FeatureReceipt{}, err
 	}
+	if p.mappingDisposition {
+		if err := p.applyMappingDisposition(ctx, w); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		return p.receipt(), nil
+	}
 	if p.verifierDisposition {
 		if err := p.applyVerifierDisposition(ctx, w); err != nil {
 			return identity.FeatureReceipt{}, err
@@ -375,8 +391,12 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	if p.verifierDisposition {
-		if err := p.checkVerifierDisposition(ctx, w); err != nil {
+	if p.mappingDisposition {
+		if err := p.checkDeletionDisposition(ctx, w, connectionDeletionMappingCheckpointSQL); err != nil {
+			return err
+		}
+	} else if p.verifierDisposition {
+		if err := p.checkDeletionDisposition(ctx, w, connectionDeletionVerifierCheckpointSQL); err != nil {
 			return err
 		}
 	} else if p.holdDecision != nil {
@@ -419,8 +439,11 @@ func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kern
 }
 
 func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+	if p.mappingDisposition {
+		return p.recoverDeletionDisposition(ctx, w, connectionDeletionMappingCheckpointSQL)
+	}
 	if p.verifierDisposition {
-		return p.recoverVerifierDisposition(ctx, w)
+		return p.recoverDeletionDisposition(ctx, w, connectionDeletionVerifierCheckpointSQL)
 	}
 	if p.holdDecision != nil {
 		return p.recoverDeletionHold(ctx, w)
@@ -468,7 +491,8 @@ func (p *managedBulkProgressWorker) execute(ctx context.Context, c *kernel.Coord
 		}
 		result, err = c.Commit(work, applied)
 		if err != nil {
-			if (p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition) && result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
+			if (p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition || p.mappingDisposition) &&
+				result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
 				return identity.UnknownCommitError{CommandID: binding.CommandID}
 			}
 			return err

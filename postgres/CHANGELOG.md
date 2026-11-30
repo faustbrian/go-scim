@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Remove retired SCIM provisioning mappings through an explicit, separately
+  authorized retention command. Keep pending management reads, ordinary
+  provisioning validation and original deletion replay intact.
+
 - Allow a separately authorized retention command to remove only the revoked
   SCIM bearer verifier after a current clear hold and exact cleanup checkpoints.
   Preserve the disabled connection, local records and original recovery history.

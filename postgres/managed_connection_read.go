@@ -52,6 +52,7 @@ type ManagedConnectionService struct {
 	deletionOrganization   *managedDeletionOrganizationKeys
 	deletionHoldPolicy     authorization.Service
 	deletionVerifierPolicy authorization.Service
+	deletionMappingPolicy  authorization.Service
 }
 
 func (*ManagedConnectionService) Format(s fmt.State, _ rune) {
@@ -176,7 +177,7 @@ func (s *ManagedConnectionService) ConnectionList(ctx context.Context, request C
 
 const managedConnectionOrganizationSQL = `SELECT organization_id FROM scim.managed_connections WHERE tenant_id=$1 AND connection_id=$2`
 
-const managedConnectionColumnsSQL = `SELECT m.provider_id,m.connection_id,m.mappings,m.deprovision_policy,c.version::text
+const managedConnectionColumnsSQL = `SELECT m.provider_id,m.connection_id,m.mappings,m.deprovision_policy,c.version::text,c.state
  FROM scim.managed_connections m JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
  WHERE m.tenant_id=$1 AND m.organization_id=$2 AND c.state <> 'deleted'`
 
@@ -187,10 +188,10 @@ const managedConnectionGetSQL = managedConnectionColumnsSQL + ` AND m.connection
 // organization-page access path even for an empty organization in a busy tenant.
 // The lateral LIMIT keeps binding reads as per-key probes, but the page LIMIT
 // remains after deletion filtering so retained deleted rows cannot hide a page.
-const managedConnectionListSQL = `SELECT m.provider_id,m.connection_id,m.mappings,m.deprovision_policy,c.version::text
+const managedConnectionListSQL = `SELECT m.provider_id,m.connection_id,m.mappings,m.deprovision_policy,c.version::text,c.state
  FROM scim.managed_connections m
  JOIN LATERAL (
-   SELECT c.version FROM scim.connections c
+   SELECT c.version,c.state FROM scim.connections c
    WHERE c.tenant_id=m.tenant_id AND c.organization_id=m.organization_id
      AND c.provider_id=m.provider_id AND c.connection_id=m.connection_id
      AND c.state <> 'deleted'
@@ -237,13 +238,19 @@ type managedMappingWire struct {
 func (s *ManagedConnectionService) scanManagedConnection(row pgx.Row, tenant identity.TenantID, org organization.ID) (scim.ConnectionRecord, error) {
 	scope := scim.ConnectionScope{TenantID: tenant, OrganizationID: org}
 	var mappingBytes []byte
-	var policy, versionText string
-	if err := row.Scan(&scope.ProviderID, &scope.ProviderConnectionID, &mappingBytes, &policy, &versionText); err != nil {
+	var policy, versionText, state string
+	if err := row.Scan(&scope.ProviderID, &scope.ProviderConnectionID, &mappingBytes, &policy, &versionText, &state); err != nil {
 		return scim.ConnectionRecord{}, err
 	}
 	version, err := strconv.ParseUint(versionText, 10, 64)
 	if err != nil || version == 0 || policy != "remove-membership" {
 		return scim.ConnectionRecord{}, identity.UnavailableError{}
+	}
+	if mappingBytes == nil {
+		if state != "deletion-pending" {
+			return scim.ConnectionRecord{}, identity.UnavailableError{}
+		}
+		return scim.NewConnectionRecordWithDisposedMappings(scope, scim.RemoveMembership, version)
 	}
 	mappings, err := decodeManagedMappings(mappingBytes, s.config.Limits)
 	if err != nil {

@@ -263,13 +263,13 @@ func measureManagedConnectionRead(t *testing.T, f *nativeFixture, connection *pg
 					t.Fatal(err)
 				}
 			} else {
-				var provider, policy, version string
+				var provider, policy, version, state string
 				var mapping []byte
-				if err := rows.Scan(&provider, &id, &mapping, &policy, &version); err != nil {
+				if err := rows.Scan(&provider, &id, &mapping, &policy, &version, &state); err != nil {
 					rows.Close()
 					t.Fatal(err)
 				}
-				if provider != "managed-plan-provider" || policy != "remove-membership" || version != "1" || !bytes.Equal(mapping, []byte(`[{"source":"userName","target":"scim_user_name","writable":true}]`)) {
+				if provider != "managed-plan-provider" || policy != "remove-membership" || version != "1" || state != "active" || !bytes.Equal(mapping, []byte(`[{"source":"userName","target":"scim_user_name","writable":true}]`)) {
 					rows.Close()
 					t.Fatal("actual managed SQL changed the retained projection")
 				}

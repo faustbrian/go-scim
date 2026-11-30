@@ -189,6 +189,26 @@ This keeps the connection disabled and preserves mappings, directory
 resources, local accounts and original recovery evidence. It does not purge
 older storage copies, acknowledge the SCIM consumer, or complete deletion.
 
+Retired provisioning mappings have a separate retention operation. Upgrade
+every native and HTTP management reader sharing these tables before enabling
+mapping disposal; old readers reject a row with no mappings, including pages
+containing that row. Install `ConnectionDeletionMappingDispositionMigrationSource`
+after the hold and Audit/organization receipt histories. The migration uses
+bounded metadata locks, creates empty checkpoint storage, and removes no
+data. Keep compatible readers and the migration installed after first use.
+
+Select `WithConnectionDeletionMappingDisposition` and allow
+`ConnectionDeletionMappingDispositionPermission` only for the exact material
+`provisioning-mappings` and the original deletion and hold scope. Keep its
+effective authorization version synchronized with the kernel as for verifier
+disposition. An authorized caller uses `DisposeConnectionDeletionMappings`
+with the current clear hold and the same required native prerequisites; this
+does not require prior verifier removal. Get and List then return the same
+pending scope, policy and version with `MappingsDisposed()` true and no
+mapping entries. Current auth still gates reads and historical keyed replay.
+The storage guard rejects unowned removal and cannot restore disposed rows.
+No directory projections, local memberships, or other mapping sources change.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with

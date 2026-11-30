@@ -77,30 +77,34 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionVerifier(ctx context
 		return zero, err
 	}
 	p.verifierDisposition = true
-	if err := p.authorizeVerifierDisposition(ctx); err != nil {
-		return zero, err
-	}
-	fields := append(request.Scope.featureFields(), identity.FeatureField{Name: "connection-deletion.hold-revision",
-		Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.HoldRevision}})
-	command, err := p.run(ctx, key, fields)
+	command, err := p.runDeletionDisposition(ctx, key)
 	if err != nil {
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionVerifierCheckpointSQL, request.Scope.args()...)
-	result, err := readDeletionVerifierCheckpoint(ctx, rows, err)
+	result, err := readDeletionDispositionCheckpoint(ctx, rows, err)
 	if err != nil || result.CommandID != command.CommandID || result.HoldRevision != request.HoldRevision {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
 	if err := p.recheckDisclosure(ctx, auth); err != nil {
 		return zero, err
 	}
-	if err := p.authorizeVerifierDisposition(ctx); err != nil {
+	if err := p.authorizeDeletionDisposition(ctx); err != nil {
 		return zero, err
 	}
 	return result, nil
 }
 
-func (p *managedBulkProgressWorker) authorizeVerifierDisposition(ctx context.Context) (err error) {
+func (p *managedBulkProgressWorker) runDeletionDisposition(ctx context.Context, key identity.IdempotencyKey) (identity.CommandBinding, error) {
+	if err := p.authorizeDeletionDisposition(ctx); err != nil {
+		return identity.CommandBinding{}, err
+	}
+	fields := append(p.scope.Inventory.featureFields(), identity.FeatureField{Name: "connection-deletion.hold-revision",
+		Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: p.scope.ExpectedRevision}})
+	return p.run(ctx, key, fields)
+}
+
+func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Context) (err error) {
 	defer func() {
 		if recover() != nil {
 			err = identity.UnavailableError{}
@@ -117,10 +121,14 @@ func (p *managedBulkProgressWorker) authorizeVerifierDisposition(ctx context.Con
 	}
 	scope := p.scope.Inventory
 	revision := authorization.Revision(p.actor.service.config.PolicyVersion)
-	decision, err := p.actor.service.deletionVerifierPolicy.Decide(ctx, authorization.DecisionContext{
+	policy, action, material := p.actor.service.deletionVerifierPolicy, ConnectionDeletionVerifierDispositionPermission, "credential-verifier"
+	if p.mappingDisposition {
+		policy, action, material = p.actor.service.deletionMappingPolicy, ConnectionDeletionMappingDispositionPermission, "provisioning-mappings"
+	}
+	decision, err := policy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,
 		Request: authorization.Request{
-			Action:  ConnectionDeletionVerifierDispositionPermission,
+			Action:  action,
 			Tenant:  authorization.TenantID(admin.tenant),
 			Subject: authorization.Subject{Kind: authorization.SubjectUser, ID: authorization.SubjectID(admin.user)},
 			Resource: authorization.Resource{Type: "scim_connection", ID: authorization.ResourceID(scope.Connection.ProviderConnectionID),
@@ -132,7 +140,7 @@ func (p *managedBulkProgressWorker) authorizeVerifierDisposition(ctx context.Con
 					"scim.aggregate-version": authorization.StringValue(strconv.FormatUint(scope.AggregateVersion, 10)),
 					"scim.trigger-event":     authorization.StringValue(scope.TriggerEventID),
 					"scim.hold-revision":     authorization.StringValue(strconv.FormatUint(p.scope.ExpectedRevision, 10)),
-					"scim.material":          authorization.StringValue("credential-verifier"),
+					"scim.material":          authorization.StringValue(material),
 				}},
 			Attributes: authorization.Attributes{
 				"scim.actor-authorization-version": authorization.StringValue(strconv.FormatUint(versions.Authorization.Version, 10)),
@@ -179,7 +187,7 @@ const connectionDeletionVerifierCheckpointSQL = `SELECT v.hold_revision,v.comman
  JOIN scim.connection_delete_verifier_dispositions v USING(cascade_id,generation)
  JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionHoldAdmissionWhere
 
-func readDeletionVerifierCheckpoint(ctx context.Context, rows connectionInventoryRows, err error) (ConnectionDeletionVerifierDispositionResult, error) {
+func readDeletionDispositionCheckpoint(ctx context.Context, rows connectionInventoryRows, err error) (ConnectionDeletionVerifierDispositionResult, error) {
 	var zero ConnectionDeletionVerifierDispositionResult
 	if err != nil {
 		return zero, managedConnectionReadError(ctx, err)
@@ -201,7 +209,7 @@ func readDeletionVerifierCheckpoint(ctx context.Context, rows connectionInventor
 	return ConnectionDeletionVerifierDispositionResult{CommandID: id, HoldRevision: uint64(revision)}, nil
 }
 
-func (p *managedBulkProgressWorker) requireVerifierDispositionAdmission(ctx context.Context, w kernel.Work) error {
+func (p *managedBulkProgressWorker) requireDeletionDispositionAdmission(ctx context.Context, w kernel.Work) error {
 	if _, err := p.lockDeletionHold(ctx, w); err != nil {
 		return err
 	}
@@ -227,7 +235,7 @@ func (p *managedBulkProgressWorker) requireVerifierDispositionAdmission(ctx cont
 }
 
 func (p *managedBulkProgressWorker) applyVerifierDisposition(ctx context.Context, w kernel.Work) error {
-	if err := p.requireVerifierDispositionAdmission(ctx, w); err != nil {
+	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
 	scope := p.scope.Inventory
@@ -253,12 +261,12 @@ func (p *managedBulkProgressWorker) applyVerifierDisposition(ctx context.Context
 	return nil
 }
 
-func (p *managedBulkProgressWorker) checkVerifierDisposition(ctx context.Context, w kernel.Work) error {
-	if err := p.requireVerifierDispositionAdmission(ctx, w); err != nil {
+func (p *managedBulkProgressWorker) checkDeletionDisposition(ctx context.Context, w kernel.Work, checkpointSQL string) error {
+	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionVerifierCheckpointSQL, p.scope.Inventory.args()...)
-	checkpoint, err := readDeletionVerifierCheckpoint(ctx, rows, err)
+	rows, err := w.Query(ctx, checkpointSQL, p.scope.Inventory.args()...)
+	checkpoint, err := readDeletionDispositionCheckpoint(ctx, rows, err)
 	if err != nil {
 		return err
 	}
@@ -268,14 +276,14 @@ func (p *managedBulkProgressWorker) checkVerifierDisposition(ctx context.Context
 	return nil
 }
 
-func (p *managedBulkProgressWorker) recoverVerifierDisposition(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+func (p *managedBulkProgressWorker) recoverDeletionDisposition(ctx context.Context, w kernel.RecoveryWork, checkpointSQL string) (kernel.RecoveryStatus, error) {
 	binding, registration, transition, err := w.FeatureScope(p)
 	_, expected := p.lifecycle()
 	if err != nil || binding != p.binding(p.input.CommandID) || registration != p.registration() || transition != expected {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
-	rows, err := w.Query(ctx, connectionDeletionVerifierCheckpointSQL, p.scope.Inventory.args()...)
-	result, err := readDeletionVerifierCheckpoint(ctx, rows, err)
+	rows, err := w.Query(ctx, checkpointSQL, p.scope.Inventory.args()...)
+	result, err := readDeletionDispositionCheckpoint(ctx, rows, err)
 	if err != nil {
 		return kernel.RecoveryUnknown, err
 	}
