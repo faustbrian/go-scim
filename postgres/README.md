@@ -143,6 +143,24 @@ the same key and does not re-sign. Missing or conflicting audit evidence
 cannot acknowledge. This leaves the connection denied and the cascade
 pending; it is not a terminal deletion or erasure operation.
 
+For the organization bridge, install
+`ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
+acknowledgement and Bulk progress migrations. Select SSO verification with
+`WithConnectionDeletionSSOAcknowledgements`, then configure a separate
+current signer and retained keys using
+`WithConnectionDeletionOrganizationAcknowledgements`. Enable the operation
+only after these migrations are applied. Rolling back the caller does not
+remove the immutable checkpoint or either prerequisite.
+
+A fresh authorized administrator calls
+`AcknowledgeConnectionDeletionOrganization` with the exact original scope
+after the SSO proof is accepted and the scoped Bulk scan is exhausted. The
+bridge retains local identities, memberships, teams, roles, and attribution:
+withdrawing any of them requires a separately admitted owner command. The
+signed checkpoint is not SCIM payload disposal or cascade finalization.
+Retry an uncertain outcome using the original session, scope and key. After
+a confirmed noncommit and resolution of its prerequisite, use a new key.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

@@ -21,13 +21,15 @@ type bulkProgressWorkerInput struct {
 	At        time.Time
 	Authority managedDeleteAuthority
 	// Keep unchanged serialized custody for existing progress attempts.
-	Child           *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
-	AbortedChild    bool                                       `json:",omitempty"`
-	RecoverGroup    bool                                       `json:",omitempty"`
-	AuditOriginal   identity.CommandID                         `json:",omitempty"`
-	AuditKeyVersion uint32                                     `json:",omitempty"`
-	SSOOriginal     identity.CommandID                         `json:",omitempty"`
-	SSOProof        []byte                                     `json:",omitempty"`
+	Child                  *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
+	AbortedChild           bool                                       `json:",omitempty"`
+	RecoverGroup           bool                                       `json:",omitempty"`
+	AuditOriginal          identity.CommandID                         `json:",omitempty"`
+	AuditKeyVersion        uint32                                     `json:",omitempty"`
+	SSOOriginal            identity.CommandID                         `json:",omitempty"`
+	SSOProof               []byte                                     `json:",omitempty"`
+	OrganizationOriginal   identity.CommandID                         `json:",omitempty"`
+	OrganizationKeyVersion uint32                                     `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -66,6 +68,10 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	}
 	if p.ssoAck != nil {
 		x.SSOOriginal, x.SSOProof = p.ssoAck.original, p.ssoAck.wire
+	}
+	if p.organizationAck != nil {
+		x.OrganizationOriginal = p.organizationAck.original
+		x.OrganizationKeyVersion = p.actor.service.deletionOrganization.current
 	}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
@@ -132,6 +138,14 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 			return identity.UnavailableError{}
 		}
 	} else if x.SSOOriginal != p.ssoAck.original || !bytes.Equal(x.SSOProof, p.ssoAck.wire) {
+		return identity.UnavailableError{}
+	}
+	if p.organizationAck == nil {
+		if x.OrganizationOriginal != "" || x.OrganizationKeyVersion != 0 {
+			return identity.UnavailableError{}
+		}
+	} else if x.OrganizationOriginal != p.organizationAck.original || x.OrganizationKeyVersion == 0 ||
+		p.actor.service.deletionOrganization.keys[x.OrganizationKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
 		return identity.UnavailableError{}
 	}
 	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)

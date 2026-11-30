@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Record one signed SCIM organization-bridge preservation acknowledgement
+  after accepted SSO retirement and exhausted scoped Bulk work. Keep local
+  identities, memberships, teams, roles and attribution unchanged, and leave
+  the deletion cascade pending for the remaining consumers and finalization.
+
 - Retain one original signed SSO retirement acknowledgement for an exact pending
   managed deletion, using dedicated retained verifier keys and current SCIM
   administrator authority. Exact replay preserves proof bytes without completing
