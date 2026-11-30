@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Run native Group Bulk with an issued managed connection bearer and explicit
+  admission. User children are not selected; a retired bearer cannot execute
+  or replay Group Bulk results.
+
 - Remove only encrypted preparations from terminal Bulk graphs for an exact
   retired source, preserving graph results and command custody. Use separate
   retention authorization and durable hold-bound batch progress.

@@ -704,6 +704,16 @@ committed earlier children; retry the same body and optional key rather than
 constructing a new request. This is a native entry point, not a Bulk HTTP
 route or discovery switch.
 
+For a persisted managed connection, call
+`ManagedConnectionService.ExecuteManagedGroupBulkProtocol` with the trusted tenant,
+issued bearer, original Bulk request, stable `ManagedGroupBulkPolicy` and explicit
+admission gate. Apply the same Users, Groups and Bulk migrations before using
+this method. The gate sees only the authenticated client and tenant and runs
+before initial effects or replay. An exact admitted retry resumes or returns
+the original result; a retired bearer cannot recover it. User children are
+rejected before durable admission. The method does not enable HTTP or discovery,
+and ordinary managed routes are unchanged.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the
