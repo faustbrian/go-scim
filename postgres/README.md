@@ -123,6 +123,15 @@ mutation binding. It preserves the original journal, receipt and audit and
 writes its own keyed settlement using the same marker migration. Typed denials,
 retired claims and pending or uncertain outcomes are not converted to 503.
 
+For an expired pending original Group create, use
+`RecoverAndSettleConnectionDeletionBulkGroupCreate` with the exact deletion,
+ready acyclic child and current administrator. It stages the original failure
+receipt and marks the child failed with 503 in the same transaction, using the
+existing marker migration. A live lease, positive or unavailable evidence, or
+an original lock held by another writer does not release the blocker. Retry an
+uncertain cleanup result with the same key; after a definitive failed attempt,
+use a new key. This does not run the original provisioning command.
+
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
 configuration. Both User and Group policies authorize the exact operation and

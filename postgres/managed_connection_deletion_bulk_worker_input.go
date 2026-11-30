@@ -23,6 +23,7 @@ type bulkProgressWorkerInput struct {
 	// Keep unchanged serialized custody for existing progress attempts.
 	Child        *ConnectionDeletionUnstartedBulkChildScope `json:",omitempty"`
 	AbortedChild bool                                       `json:",omitempty"`
+	RecoverGroup bool                                       `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -54,7 +55,7 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	if err != nil {
 		return nil, err
 	}
-	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child, AbortedChild: p.abortedChild}
+	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child, AbortedChild: p.abortedChild, RecoverGroup: p.recoverGroup}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
 		return nil, err
@@ -104,7 +105,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 	defer clear(canonical)
 	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID || x.Scope != p.scope ||
 		(x.Child == nil) != (p.child == nil) || x.Child != nil && *x.Child != *p.child || x.AbortedChild != p.abortedChild ||
-		x.At.IsZero() || !x.At.Before(x.Authority.ValidUntil) {
+		x.RecoverGroup != p.recoverGroup || x.At.IsZero() || !x.At.Before(x.Authority.ValidUntil) {
 		return identity.UnavailableError{}
 	}
 	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)

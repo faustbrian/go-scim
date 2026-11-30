@@ -25,6 +25,6 @@ type ConnectionDeletionAbortedBulkChildSettlement ConnectionDeletionUnstartedBul
 func (s *ManagedConnectionService) SettleConnectionDeletionAbortedBulkChild(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionAbortedBulkChildScope,
 	key identity.IdempotencyKey) (ConnectionDeletionAbortedBulkChildSettlement, error) {
-	result, err := s.settleConnectionDeletionBulkChild(ctx, auth, ConnectionDeletionUnstartedBulkChildScope(scope), key, true)
+	result, err := s.settleConnectionDeletionBulkChild(ctx, auth, ConnectionDeletionUnstartedBulkChildScope(scope), key, settleAbortedChild)
 	return ConnectionDeletionAbortedBulkChildSettlement(result), err
 }

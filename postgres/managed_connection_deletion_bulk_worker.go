@@ -122,6 +122,7 @@ type managedBulkProgressWorker struct {
 	scope          ConnectionDeletionBulkProgressScope
 	child          *ConnectionDeletionUnstartedBulkChildScope
 	abortedChild   bool
+	recoverGroup   bool
 	registry       *kernel.ContributorRegistry
 	input          bulkProgressWorkerInput
 	command        identity.Command

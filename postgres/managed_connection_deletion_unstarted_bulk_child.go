@@ -28,6 +28,14 @@ type ConnectionDeletionUnstartedBulkChildSettlement struct {
 	CommandID identity.CommandID
 }
 
+type deletionBulkSettlementMode uint8
+
+const (
+	settleUnstartedChild deletionBulkSettlementMode = iota
+	settleAbortedChild
+	recoverAndSettleExpiredGroup
+)
+
 // SettleConnectionDeletionUnstartedBulkChild definitively fails one ready,
 // acyclic child whose original command was never claimed. Install the
 // settlement expansion before using this opt-in operation. The exact
@@ -37,12 +45,12 @@ type ConnectionDeletionUnstartedBulkChildSettlement struct {
 func (s *ManagedConnectionService) SettleConnectionDeletionUnstartedBulkChild(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
 	key identity.IdempotencyKey) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
-	return s.settleConnectionDeletionBulkChild(ctx, auth, scope, key, false)
+	return s.settleConnectionDeletionBulkChild(ctx, auth, scope, key, settleUnstartedChild)
 }
 
 func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
-	key identity.IdempotencyKey, abortedChild bool) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
+	key identity.IdempotencyKey, mode deletionBulkSettlementMode) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
 	var zero ConnectionDeletionUnstartedBulkChildSettlement
 	if ctx == nil || s == nil || s.writer == nil {
 		return zero, ErrInvalidConfiguration
@@ -57,7 +65,11 @@ func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context
 	if err != nil {
 		return zero, err
 	}
-	p.child, p.abortedChild = &scope, abortedChild
+	p.child, p.abortedChild, p.recoverGroup = &scope, mode != settleUnstartedChild, mode == recoverAndSettleExpiredGroup
+	if p.recoverGroup {
+		fields = append(fields, identity.FeatureField{Name: "scim.bulk.recover-expired-group-create",
+			Value: identity.FeatureValue{Kind: identity.FeatureBool, Bool: true}})
+	}
 	original, err := p.run(ctx, key, fields)
 	if err != nil {
 		return zero, err
@@ -146,6 +158,11 @@ func (p *managedBulkProgressWorker) settleChild(ctx context.Context, w kernel.Wo
 	if (current.status != "admitted" && current.status != "dependency-blocked") || !current.ready ||
 		current.owner != "" || current.code != 0 {
 		return identity.ConflictError{}
+	}
+	if p.recoverGroup {
+		if err := p.recoverPendingBulkGroupCreate(ctx, w, command, current.allocatedRecordID); err != nil {
+			return err
+		}
 	}
 	if err := p.requireOriginalChildOutcome(ctx, w, command, current.allocatedRecordID); err != nil {
 		return err

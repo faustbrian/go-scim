@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recover an expired original Group-create Bulk command and settle its
+  deletion blocker together, only when all original owners prove noncommit.
+
 - Settle a ready Bulk child with a proven original dependency-failure
   rollback, without rewriting its original receipt or audit.
 
