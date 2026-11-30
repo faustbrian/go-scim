@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Allow a separately authorized administrator to dispose the encrypted
+  preparation of one exact terminal managed User PATCH after verified
+  connection retirement. Keep the original correlation and effects.
+
 - Run native Group Bulk with an issued managed connection bearer and explicit
   admission. User children are not selected; a retired bearer cannot execute
   or replay Group Bulk results.

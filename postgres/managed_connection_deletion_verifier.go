@@ -107,6 +107,9 @@ func (p *managedBulkProgressWorker) runDeletionDisposition(ctx context.Context, 
 	} else if request := p.bulkPreparationDisposition; request != nil {
 		fields = append(fields, identity.FeatureField{Name: "connection-deletion.bulk-preparation-revision",
 			Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedRevision}})
+	} else if request := p.standalonePreparationDisposition; request != nil {
+		fields = append(fields, identity.FeatureField{Name: "connection-deletion.original-patch-command",
+			Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(request.OriginalCommandID)}})
 	}
 	return p.run(ctx, key, fields)
 }
@@ -135,6 +138,8 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 		policy, action, material = p.actor.service.deletionExternalIDPolicy, ConnectionDeletionExternalIDDispositionPermission, "current-external-ids"
 	} else if p.bulkPreparationDisposition != nil {
 		policy, action, material = p.actor.service.deletionBulkPreparationPolicy, ConnectionDeletionBulkPreparationDispositionPermission, "bulk-mutation-preparations"
+	} else if p.standalonePreparationDisposition != nil {
+		policy, action, material = p.actor.service.deletionStandalonePreparationPolicy, ConnectionDeletionStandalonePreparationDispositionPermission, "standalone-patch-preparation"
 	}
 	decision, err := policy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,

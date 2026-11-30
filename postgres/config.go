@@ -178,16 +178,11 @@ func newService(pool *database.Pool, c Config, keys *keyring.Provider) (*Service
 	if !boundedASCII(c.RequestKeys.Namespace, 1, 128) {
 		return bad()
 	}
-	namespaceFrame, err := json.Marshal(struct {
-		Domain, Namespace string
-		Scope             scim.Scope
-	}{"scim-native-request-namespace-v1", c.RequestKeys.Namespace, c.Scope})
+	namespace, err := scopedNativeRequestNamespace(c.RequestKeys.Namespace, c.Scope)
 	if err != nil {
 		return bad()
 	}
-	namespaceDigest := sha256.Sum256(namespaceFrame)
-	clear(namespaceFrame)
-	c.RequestKeys.Namespace = "scim-" + base64.RawURLEncoding.EncodeToString(namespaceDigest[:])
+	c.RequestKeys.Namespace = namespace
 	c.Coordinator.MaximumDuration = c.MaximumDuration
 	directory, err := kernel.NewRepository(pool, kernel.Config{MaximumDuration: c.MaximumDuration, AttributeSchemas: []identity.AttributeSchema{c.FieldSchema}})
 	if err != nil {
@@ -301,9 +296,24 @@ func (s *Service) requestKeys(p *nativePhase) kernel.RequestKeyConfig {
 	} else if p != nil && p.managedUserPatch() {
 		// The selected managed profile has only server-derived keys; never
 		// share that space with caller-selected keys on ordinary provisioning.
-		keys.Namespace += "-managed-patch-v1"
+		keys.Namespace += managedPatchNamespaceSuffix
 	} else if p != nil && p.managedUserReplace() {
 		keys.Namespace += "-managed-replace-v1"
 	}
 	return keys
+}
+
+const managedPatchNamespaceSuffix = "-managed-patch-v1"
+
+func scopedNativeRequestNamespace(seed string, scope scim.Scope) (string, error) {
+	frame, err := json.Marshal(struct {
+		Domain, Namespace string
+		Scope             scim.Scope
+	}{"scim-native-request-namespace-v1", seed, scope})
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(frame)
+	clear(frame)
+	return "scim-" + base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }

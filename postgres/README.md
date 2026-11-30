@@ -242,6 +242,26 @@ terminal results, commands, audit, outbox and local directory records. Keep the
 migration and progress on application rollback. It does not remove standalone
 preparations, historical storage copies or the deletion cascade.
 
+For a known standalone managed User PATCH, install both steps from the
+kernel's `SCIMStandalonePreparationDispositionMigrationSource` after the
+request-key preparation history. Select
+`WithConnectionDeletionStandalonePreparationDisposition` and grant
+`ConnectionDeletionStandalonePreparationDispositionPermission` for the exact
+pending scope, clear hold revision and `standalone-patch-preparation` material.
+Supply the original PATCH command ID to
+`DisposeConnectionDeletionStandalonePreparation`. The operator requires native
+Audit, SSO, organization and exhausted Bulk checkpoints for the same deletion.
+Retry an uncertain outcome with the original parameters, key and currently
+authorized administrator. The receipt identifies only the disposition and
+original command; it never contains the original preparation or result.
+
+Selection requires the retained original namespace seed, principal, compatible
+connection profile and encryption key. Missing, malformed, unsupported and
+nonterminal originals are not erased. Keep both migration steps on rollback;
+existing active provisioning remains unchanged, and reverting the application
+cannot restore erased ciphertext. This operator does not enumerate requests,
+erase other verbs or backups, or complete the deletion cascade.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with

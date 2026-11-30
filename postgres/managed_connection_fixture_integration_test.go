@@ -9,6 +9,7 @@ import (
 	"time"
 
 	authentication "github.com/faustbrian/go-authentication/v2"
+	authenticationproof "github.com/faustbrian/go-authentication/v3"
 	"github.com/faustbrian/go-authorization/v3"
 	authoritypg "github.com/faustbrian/go-authorization/v3/postgres"
 	"github.com/faustbrian/go-clock"
@@ -142,7 +143,7 @@ func (f *managedConnectionAdminFixture) seedCurrentAdminSession(t *testing.T, po
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	metadata := session.AuthenticationMetadata{Kind: session.AuthenticationVerified, Proof: authentication.Proof{ID: authentication.ProofID(f.actor), Tenant: string(f.tenant), Subject: string(f.actor), Method: "password", Assurance: authentication.AssuranceSingleFactor, Purpose: "session-issue", Audience: f.sessionProfile.Audience, IssuedAt: now.Add(-time.Second), ExpiresAt: now.Add(time.Minute)}, ProofVersion: 1, CredentialID: "password", CredentialVersion: 1}
+	metadata := session.AuthenticationMetadata{Kind: session.AuthenticationVerified, Proof: authenticationproof.Proof{ID: authenticationproof.ProofID(f.actor), Tenant: string(f.tenant), Subject: string(f.actor), Method: "password", Assurance: authenticationproof.AssuranceSingleFactor, Purpose: "session-issue", Audience: f.sessionProfile.Audience, IssuedAt: now.Add(-time.Second), ExpiresAt: now.Add(time.Minute)}, ProofVersion: 1, CredentialID: "password", CredentialVersion: 1}
 	record, err := session.NewSession(session.SessionSpec{SessionID: sessionID, FamilyID: family, TenantID: f.tenant, UserID: f.actor, Audience: f.sessionProfile.Audience, Version: 1, FamilyVersion: 1, Remember: remember, Authority: vector, Lookup: digest, Authentication: metadata, IssuedAt: now, LastActivityAt: now})
 	if err != nil {
 		t.Fatal("managed admin session record", err)

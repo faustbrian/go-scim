@@ -279,6 +279,10 @@ func (p *nativePhase) preparationAAD(b kernel.RequestKeyPreparationBinding) (env
 	if _, err := identity.ParseCommandID(string(b.Admission.CommandID)); err != nil {
 		return envelope.Context{}, identity.ForbiddenError{}
 	}
+	return originalPreparationAAD(b, p.service.profile)
+}
+
+func originalPreparationAAD(b kernel.RequestKeyPreparationBinding, profile [32]byte) (envelope.Context, error) {
 	frame, err := json.Marshal(struct {
 		Namespace             string
 		Scope                 kernel.RequestKeyScope
@@ -286,7 +290,7 @@ func (p *nativePhase) preparationAAD(b kernel.RequestKeyPreparationBinding) (env
 		Feature               kernel.FeatureRegistration
 		Policy                uint64
 		Intent, Configuration [32]byte
-	}{b.Namespace, b.Scope, b.Admission, b.Feature, b.PolicyVersion, b.IntentDigest, p.service.profile})
+	}{b.Namespace, b.Scope, b.Admission, b.Feature, b.PolicyVersion, b.IntentDigest, profile})
 	if err != nil {
 		return envelope.Context{}, identity.UnavailableError{}
 	}

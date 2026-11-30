@@ -13,6 +13,7 @@ import (
 	"time"
 
 	authentication "github.com/faustbrian/go-authentication/v2"
+	authenticationproof "github.com/faustbrian/go-authentication/v3"
 	"github.com/faustbrian/go-authorization/v3"
 	"github.com/faustbrian/go-clock"
 	identity "github.com/faustbrian/go-identity"
@@ -160,16 +161,16 @@ func TestManagedConnectionUpdateCookieFinalSessionChangeRollsBack(t *testing.T) 
 }
 
 type managedUpdateCookieProofSource struct {
-	record authentication.SignedSignInRecord
+	record authenticationproof.SignedSignInRecord
 }
 
-func (*managedUpdateCookieProofSource) CurrentValidity(context.Context, authentication.ValidityRequest) (authentication.SignedValidityEvidence, error) {
-	return authentication.SignedValidityEvidence{}, errors.New("unused")
+func (*managedUpdateCookieProofSource) CurrentValidity(context.Context, authenticationproof.ValidityRequest) (authenticationproof.SignedValidityEvidence, error) {
+	return authenticationproof.SignedValidityEvidence{}, errors.New("unused")
 }
-func (*managedUpdateCookieProofSource) PermanentAuthentication(context.Context, authentication.ProofID) (authentication.SignedAuthenticationRecord, error) {
-	return authentication.SignedAuthenticationRecord{}, errors.New("unused")
+func (*managedUpdateCookieProofSource) PermanentAuthentication(context.Context, authenticationproof.ProofID) (authenticationproof.SignedAuthenticationRecord, error) {
+	return authenticationproof.SignedAuthenticationRecord{}, errors.New("unused")
 }
-func (s *managedUpdateCookieProofSource) SignInAuthentication(context.Context, authentication.ProofID) (authentication.SignedSignInRecord, error) {
+func (s *managedUpdateCookieProofSource) SignInAuthentication(context.Context, authenticationproof.ProofID) (authenticationproof.SignedSignInRecord, error) {
 	return s.record, nil
 }
 
@@ -225,23 +226,23 @@ func issueNamedManagedUpdateCookie(t *testing.T, f *managedConnectionAdminFixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.Authentication.Proof.ID = authentication.ProofID(proofID)
+	spec.Authentication.Proof.ID = authenticationproof.ProofID(proofID)
 	spec.Authentication.Proof.IssuedAt, spec.Authentication.Proof.ExpiresAt = spec.IssuedAt.Add(-time.Second), spec.IssuedAt.Add(time.Minute)
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := &managedUpdateCookieProofSource{record: authentication.SignedSignInRecord{Issuer: "cookie-test", Environment: "test", State: authentication.SignInStateAuthenticated, Proof: spec.Authentication.Proof, ProofVersion: 1, CredentialID: "password", CredentialVersion: 1, KeyID: "key"}}
+	source := &managedUpdateCookieProofSource{record: authenticationproof.SignedSignInRecord{Issuer: "cookie-test", Environment: "test", State: authenticationproof.SignInStateAuthenticated, Proof: spec.Authentication.Proof, ProofVersion: 1, CredentialID: "password", CredentialVersion: 1, KeyID: "key"}}
 	frame, err := source.record.SigningBytes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	source.record.Signature = ed25519.Sign(private, frame)
-	authority, err := authentication.NewAuthorityAuthenticator(authentication.AuthorityConfig{Issuer: "cookie-test", Environment: "test", Audience: spec.Audience, Algorithm: "EdDSA", Profile: "shared-issuer-v1", AccessKeys: []authentication.AuthorityKey{{ID: "key", PublicKey: public}}, EvidenceKeys: []authentication.AuthorityKey{{ID: "key", PublicKey: public}}, Source: source, Clock: clock.System{}, ReadTimeout: time.Second, ClockUncertainty: time.Second, MaximumDelegationDepth: 4})
+	authority, err := authenticationproof.NewAuthorityAuthenticator(authenticationproof.AuthorityConfig{Issuer: "cookie-test", Environment: "test", Audience: spec.Audience, Algorithm: "EdDSA", Profile: "shared-issuer-v1", AccessKeys: []authenticationproof.AuthorityKey{{ID: "key", PublicKey: public}}, EvidenceKeys: []authenticationproof.AuthorityKey{{ID: "key", PublicKey: public}}, Source: source, Clock: clock.System{}, ReadTimeout: time.Second, ClockUncertainty: time.Second, MaximumDelegationDepth: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
-	proofIssuer, err := authentication.AuthenticatedProofIssuerFromAuthenticator(authority)
+	proofIssuer, err := authenticationproof.AuthenticatedProofIssuerFromAuthenticator(authority)
 	if err != nil {
 		t.Fatal(err)
 	}
