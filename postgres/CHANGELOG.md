@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select an exact managed connection as a trusted, bearer-free SSO Start
+  source. Fresh proof requires the current live owner; a reconstructed
+  selector can still participate in exact historical SSO replay.
+
 - Recover an expired original Group-create Bulk command and settle its
   deletion blocker together, only when all original owners prove noncommit.
 

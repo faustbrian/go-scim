@@ -17,10 +17,19 @@ import (
 // This guard never creates a generation or renews the retained observation.
 func (s *GroupsService) RequireDirectorySyncStartSource(ctx context.Context, w kernel.Work,
 	owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation) error {
+	var native *Service
+	if s != nil {
+		native = s.native
+	}
+	return native.requireDirectorySyncStartSource(ctx, w, owner, command, observation)
+}
+
+func (native *Service) requireDirectorySyncStartSource(ctx context.Context, w kernel.Work,
+	owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation) error {
 	if err := w.RequireFeatureExecutionCommand(ctx, owner, command); err != nil {
 		return err
 	}
-	if s == nil || s.native == nil || s.native.config == nil || observation.source != s.native {
+	if native == nil || native.config == nil || observation.source != native {
 		return identity.ForbiddenError{}
 	}
 	binding, registration, transition, err := w.FeatureScope(owner)
@@ -43,7 +52,7 @@ func (s *GroupsService) RequireDirectorySyncStartSource(ctx context.Context, w k
 	if err := observation.requireCommandField(ctx, spec.Fields); err != nil {
 		return err
 	}
-	return s.requireObservedDirectorySource(ctx, w, owner, observation, bindings)
+	return native.requireObservedDirectorySource(ctx, w, owner, observation, bindings)
 }
 
 func matchesDirectorySyncStartSource(fields []identity.FeatureField, scope scim.Scope) bool {

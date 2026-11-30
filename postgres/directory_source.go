@@ -34,8 +34,9 @@ type DirectorySourceBindings struct {
 // It owns no resources and is safe to copy concurrently, but is not persistable
 // or transferable to another configured Service. It grants no SSO permission.
 type DirectorySourceObservation struct {
-	source    *Service
-	admission invocation
+	source       *Service
+	managedStart *ManagedDirectoryStartSource
+	admission    invocation
 }
 
 // Bindings returns only the original configured scope, service principal,
@@ -138,16 +139,22 @@ func (DirectorySourceObservation) MarshalJSON() ([]byte, error) {
 // starts before the first owner read and is never renewed by subsequent fences.
 // SSO separately authorizes synchronization and owns its generation and delta.
 func (s *GroupsService) ObserveDirectorySource(ctx context.Context, scope scim.Scope) (DirectorySourceObservation, error) {
-	if s == nil || s.native == nil || s.protocol == nil || s.native.config == nil || ctx == nil || ctx.Err() != nil {
+	if s == nil || s.protocol == nil {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
 	}
-	native, c := s.native, s.native.config()
+	return s.native.observeDirectorySource(ctx, scope, time.Now().UTC())
+}
+
+func (native *Service) observeDirectorySource(ctx context.Context, scope scim.Scope, start time.Time) (DirectorySourceObservation, error) {
+	if native == nil || native.config == nil || ctx == nil || ctx.Err() != nil {
+		return DirectorySourceObservation{}, identity.ForbiddenError{}
+	}
+	c := native.config()
 	if scope != c.Scope {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.MaximumDuration)
 	defer cancel()
-	start := time.Now().UTC()
 	directory, err := native.directory.GetDirectoryAuthority(ctx, c.directoryQuery())
 	if err != nil || !directory.Enabled {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
@@ -221,11 +228,10 @@ func (s *GroupsService) requireDirectorySource(ctx context.Context, w kernel.Wor
 	if err != nil {
 		return err
 	}
-	return s.requireObservedDirectorySource(ctx, w, owner, observation, bindings)
+	return s.native.requireObservedDirectorySource(ctx, w, owner, observation, bindings)
 }
 
-func (s *GroupsService) requireObservedDirectorySource(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, observation DirectorySourceObservation, bindings DirectorySourceBindings) error {
-	native := s.native
+func (native *Service) requireObservedDirectorySource(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, observation DirectorySourceObservation, bindings DirectorySourceBindings) error {
 	ctx, cancel := context.WithTimeout(ctx, native.config().MaximumDuration)
 	defer cancel()
 	original := observation.admission
@@ -235,7 +241,7 @@ func (s *GroupsService) requireObservedDirectorySource(ctx context.Context, w ke
 	if err := native.organizations.RequireCredentialAuthority(ctx, w, owner, original.organization); err != nil {
 		return err
 	}
-	return s.requireDirectorySourceConnection(ctx, w, original, bindings)
+	return native.requireDirectorySourceConnection(ctx, w, original, bindings)
 }
 
 func (s *GroupsService) directorySourceBinding(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, expected kernel.FeatureRegistration) (DirectorySourceBindings, error) {
@@ -261,7 +267,11 @@ func (s *GroupsService) directorySourceBinding(ctx context.Context, w kernel.Wor
 }
 
 func (s *GroupsService) requireDirectorySourceConnection(ctx context.Context, w kernel.Work, original invocation, bindings DirectorySourceBindings) error {
-	native, c := s.native, s.native.config()
+	return s.native.requireDirectorySourceConnection(ctx, w, original, bindings)
+}
+
+func (native *Service) requireDirectorySourceConnection(ctx context.Context, w kernel.Work, original invocation, bindings DirectorySourceBindings) error {
+	c := native.config()
 	if err := authoritypg.RequireAuthority(ctx, w, c.authorityScope(), original.epoch, c.MaximumDuration); err != nil {
 		return identity.ForbiddenError{}
 	}
