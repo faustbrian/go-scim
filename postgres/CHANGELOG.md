@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Run one native Bulk cleanup checkpoint attempt as a fresh SCIM
+  administrator. Exact keyed retries recover the original result; an
+  unfinished child still prevents that scan from advancing over it.
+
 - Checkpoint a pending deletion's retained Bulk scan in the original Identity
   command transaction. Resume from the last terminal prefix without skipping
   incomplete parents, acknowledging cleanup, or erasing data.

@@ -91,17 +91,18 @@ observation; it is not a cleanup acknowledgement or proof that any data can
 be erased. Missing Bulk storage or its index returns unavailable, not empty.
 
 For durable resumption, also install `ConnectionDeletionBulkProgressMigrationSource`
-at a new version after the inventory source. Register the SCIM checkpoint
-operation with the existing Identity coordinator. Its native contributor calls
-`AdvanceConnectionDeletionBulkProgress` in Apply and
-`RequireConnectionDeletionBulkProgress` at the final commit fence using the
-same current administrator authority. The checkpoint and the original command
-receipt commit together. Supply the expected revision, not a cursor; each
-command advances at most 32 parents and stops before the first incomplete
-parent. A retry can recover the original command even after later checkpoints.
-This is an owner API; it installs no worker or route and does not acknowledge
-cleanup, close the cascade, or authorize erasure. Keep its immutable history
-on application rollback.
+at a new version after the inventory source. Call
+`RunConnectionDeletionBulkProgress` with an unexpired, fresh native
+administrator session bearer, `org:scim-write` and the exact pending
+admission. Supply the expected revision and an attempt key, not a cursor.
+Each command advances at most 32 parents and stops before the first incomplete
+parent. The checkpoint and its original command receipt commit together.
+Repeat an uncertain attempt with the same attempt key and original session;
+it returns the original checkpoint even after later revisions. After a
+known noncommit, use a new attempt key; the revision can be unchanged.
+This bounded native worker installs no scheduler or route and does not
+settle unfinished children, acknowledge cleanup, close the cascade, or
+authorize erasure. Keep its immutable history on application rollback.
 
 Use `ExecuteManagedAdmittedDiscovery` for the combined Schema and ResourceType
 list/get catalog. Give it the same trusted Group member limit as the directory
