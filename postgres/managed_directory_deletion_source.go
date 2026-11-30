@@ -11,8 +11,8 @@ import (
 )
 
 // PendingDeletionFields binds the original managed deletion to the registered
-// SSO cleanup command. It only constructs command input; it does not read SCIM
-// history, authorize the caller, or prove a deletion has been admitted.
+// SSO cleanup or acknowledgement command. It only constructs command input; it
+// does not read SCIM history, authorize the caller, or prove deletion admission.
 func (s *ManagedDirectoryStartSource) PendingDeletionFields(scope ConnectionDeletionBulkScope) ([]identity.FeatureField, error) {
 	if s == nil || s.owner == nil || !scope.valid() {
 		return nil, identity.ForbiddenError{}
@@ -85,7 +85,10 @@ func (s *ManagedDirectoryStartSource) RequirePendingDeletion(ctx context.Context
 	if !matchesDirectoryPendingDeletionCommand(w, owner, command, scope, fields) {
 		return identity.ForbiddenError{}
 	}
+	return s.requirePendingDeletion(ctx, w, scope)
+}
 
+func (s *ManagedDirectoryStartSource) requirePendingDeletion(ctx context.Context, w kernel.Work, scope ConnectionDeletionBulkScope) error {
 	ctx, cancel := context.WithTimeout(ctx, s.owner.config.MaximumDuration)
 	defer cancel()
 	rows, err := w.Query(ctx, directorySyncPendingDeletionSQL, scope.args()...)
