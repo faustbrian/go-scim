@@ -776,6 +776,13 @@ deadline. A different connection cannot supply evidence even when it uses
 the same service account. This API does not commit, start generations, map
 groups, or imply any permission to mutate organization memberships.
 
+For selected SSO directory-sync Start, bind the same original source field
+alongside the exact connection, provider and organization intent. Invoke
+`RequireDirectorySyncStartSource` during Apply and the final commit check
+of the authorized human Start. Both calls fence the configured connection;
+pending deletion or an expired observation prevents the new generation.
+The provisioning actor remains distinct from the administrator.
+
 For a direct Group-to-User change, also bind `DirectoryGroupEdge.Field`
 to the child. Use `RequireDirectoryGroupEdge` and
 `RequireDirectoryGroupEdgeAtCommit` in place of the source-only fences.

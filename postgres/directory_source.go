@@ -221,6 +221,10 @@ func (s *GroupsService) requireDirectorySource(ctx context.Context, w kernel.Wor
 	if err != nil {
 		return err
 	}
+	return s.requireObservedDirectorySource(ctx, w, owner, observation, bindings)
+}
+
+func (s *GroupsService) requireObservedDirectorySource(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, observation DirectorySourceObservation, bindings DirectorySourceBindings) error {
 	native := s.native
 	ctx, cancel := context.WithTimeout(ctx, native.config().MaximumDuration)
 	defer cancel()

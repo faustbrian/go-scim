@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let an exact SSO directory-sync Start fence the original configured
+  SCIM source during Apply and commit. Do not lend provisioning authority or
+  change the existing child command contracts.
+
 - Settle one eligible unstarted Bulk child during pending connection
   deletion. The separate cleanup command retains an exact failed result,
   releases its blocker and cannot settle claimed or uncertain child work.
