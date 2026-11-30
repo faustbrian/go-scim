@@ -209,6 +209,22 @@ mapping entries. Current auth still gates reads and historical keyed replay.
 The storage guard rejects unowned removal and cannot restore disposed rows.
 No directory projections, local memberships, or other mapping sources change.
 
+Retired current external IDs have their own retention command. Install
+`ConnectionDeletionExternalIDDispositionMigrationSource` after the SCIM User
+and Group schemas and the hold, Audit, and organization checkpoint histories.
+The migration creates empty progress storage and removes no data. Select
+`WithConnectionDeletionExternalIDDisposition` and grant
+`ConnectionDeletionExternalIDDispositionPermission` only for the exact
+deletion scope, clear hold revision, and `current-external-ids` material.
+`DisposeConnectionDeletionExternalIDs` starts at expected revision zero.
+Continue with a new request key and the returned revision until `Exhausted`;
+reuse the original key and input to recover an ambiguous result. Each command
+visits at most 16 rows, in User-then-Group order, under the current hold and
+required native cleanup checkpoints. It clears only the current external-ID
+values and preserves local users, memberships, and unrelated resource fields.
+It neither removes historical request payloads and backups nor finalizes the
+deletion cascade.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with

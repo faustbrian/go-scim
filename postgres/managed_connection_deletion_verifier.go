@@ -101,6 +101,10 @@ func (p *managedBulkProgressWorker) runDeletionDisposition(ctx context.Context, 
 	}
 	fields := append(p.scope.Inventory.featureFields(), identity.FeatureField{Name: "connection-deletion.hold-revision",
 		Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: p.scope.ExpectedRevision}})
+	if request := p.externalIDDisposition; request != nil {
+		fields = append(fields, identity.FeatureField{Name: "connection-deletion.external-id-revision",
+			Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedRevision}})
+	}
 	return p.run(ctx, key, fields)
 }
 
@@ -124,6 +128,8 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 	policy, action, material := p.actor.service.deletionVerifierPolicy, ConnectionDeletionVerifierDispositionPermission, "credential-verifier"
 	if p.mappingDisposition {
 		policy, action, material = p.actor.service.deletionMappingPolicy, ConnectionDeletionMappingDispositionPermission, "provisioning-mappings"
+	} else if p.externalIDDisposition != nil {
+		policy, action, material = p.actor.service.deletionExternalIDPolicy, ConnectionDeletionExternalIDDispositionPermission, "current-external-ids"
 	}
 	decision, err := policy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,

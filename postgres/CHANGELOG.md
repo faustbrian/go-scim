@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clear current User and Group external IDs for a retired SCIM source with a
+  separate retention grant and bounded, replayable pages. Preserve local
+  records, other resource fields, and historical request custody.
+
 - Remove retired SCIM provisioning mappings through an explicit, separately
   authorized retention command. Keep pending management reads, ordinary
   provisioning validation and original deletion replay intact.
