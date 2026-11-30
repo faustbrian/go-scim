@@ -139,7 +139,7 @@ func (DirectorySourceObservation) MarshalJSON() ([]byte, error) {
 // starts before the first owner read and is never renewed by subsequent fences.
 // SSO separately authorizes synchronization and owns its generation and delta.
 func (s *GroupsService) ObserveDirectorySource(ctx context.Context, scope scim.Scope) (DirectorySourceObservation, error) {
-	if s == nil || s.protocol == nil {
+	if s == nil || s.native == nil {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
 	}
 	return s.native.observeDirectorySource(ctx, scope, time.Now().UTC())

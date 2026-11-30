@@ -10,7 +10,8 @@ import (
 // GroupsService is an explicitly selected native Group projection profile. It
 // borrows the configured Service's pool, key custody and authority owners, and
 // owns no goroutines or shutdown work. It neither exposes Users nor reconciles
-// identities, teams, roles or organization membership.
+// identities, teams, roles or organization membership. A directory-only handle
+// from DirectoryGroupsSource does not enable the Group or Bulk protocol.
 type GroupsService struct {
 	native         *Service
 	protocol       *scim.GroupsService

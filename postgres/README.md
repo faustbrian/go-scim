@@ -811,6 +811,15 @@ of the authorized human Start. Both calls fence the configured connection;
 pending deletion or an expired observation prevents the new generation.
 The provisioning actor remains distinct from the administrator.
 
+Select `ManagedConnectionService.DirectoryGroupsSource(ctx, scope)` to compose
+the direct Group-to-User SSO worker with an installed active managed connection.
+The handle needs no provisioning bearer and cannot execute the Group or Bulk
+protocol. Mixed User/role successor processing is not supported by this handle.
+Existing directory observation and Apply/final checks
+still prove the current source, edge and their original deadline. Reselect
+after changing the configuration or rotating credentials; the old handle
+cannot observe the successor or a deletion-pending connection.
+
 For cleanup after a standalone managed deletion, the SSO owner binds the
 fields returned by `PendingDeletionFields` to its registered cleanup command.
 Call `RequirePendingDeletion` in Apply before locking the SSO generation and

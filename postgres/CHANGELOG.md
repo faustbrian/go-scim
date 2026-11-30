@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let the native SSO Group worker select a live managed SCIM source without
+  a provisioning bearer or Group/Bulk protocol execution.
+
 - Require the exact pending SCIM deletion in an authorized SSO cleanup
   transaction without restoring provisioning authority.
 
