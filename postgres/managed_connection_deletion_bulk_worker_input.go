@@ -26,6 +26,8 @@ type bulkProgressWorkerInput struct {
 	RecoverGroup    bool                                       `json:",omitempty"`
 	AuditOriginal   identity.CommandID                         `json:",omitempty"`
 	AuditKeyVersion uint32                                     `json:",omitempty"`
+	SSOOriginal     identity.CommandID                         `json:",omitempty"`
+	SSOProof        []byte                                     `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -61,6 +63,9 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	if p.auditAck != nil {
 		x.AuditOriginal = p.auditAck.original.OriginalCommandID
 		x.AuditKeyVersion = p.actor.service.deletionAudit.current
+	}
+	if p.ssoAck != nil {
+		x.SSOOriginal, x.SSOProof = p.ssoAck.original, p.ssoAck.wire
 	}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
@@ -120,6 +125,13 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 		}
 	} else if x.AuditOriginal != p.auditAck.original.OriginalCommandID || x.AuditKeyVersion == 0 ||
 		p.actor.service.deletionAudit.keys[x.AuditKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
+		return identity.UnavailableError{}
+	}
+	if p.ssoAck == nil {
+		if x.SSOOriginal != "" || len(x.SSOProof) != 0 {
+			return identity.UnavailableError{}
+		}
+	} else if x.SSOOriginal != p.ssoAck.original || !bytes.Equal(x.SSOProof, p.ssoAck.wire) {
 		return identity.UnavailableError{}
 	}
 	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)

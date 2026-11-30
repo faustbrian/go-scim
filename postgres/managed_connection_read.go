@@ -48,6 +48,7 @@ type ManagedConnectionService struct {
 	config        ManagedConnectionServiceConfig
 	writer        func() *managedConnectionWriter
 	deletionAudit *managedDeletionAuditKeys
+	deletionSSO   *managedDeletionSSOKeys
 }
 
 func (*ManagedConnectionService) Format(s fmt.State, _ rune) {

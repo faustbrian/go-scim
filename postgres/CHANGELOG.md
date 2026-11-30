@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retain one original signed SSO retirement acknowledgement for an exact pending
+  managed deletion, using dedicated retained verifier keys and current SCIM
+  administrator authority. Exact replay preserves proof bytes without completing
+  another consumer or closing the deletion cascade.
+
 - Observe one exact pending managed deletion for trusted SSO directory-work
   status without row locks or provisioning authority. Retain the original
   manifest, generation, aggregate-version and trigger fences; fail closed

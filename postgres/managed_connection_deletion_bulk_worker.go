@@ -124,6 +124,7 @@ type managedBulkProgressWorker struct {
 	abortedChild   bool
 	recoverGroup   bool
 	auditAck       *managedDeletionAuditAck
+	ssoAck         *managedDeletionSSOAck
 	registry       *kernel.ContributorRegistry
 	input          bulkProgressWorkerInput
 	command        identity.Command
@@ -132,6 +133,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.ssoAck != nil {
+		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-sso-ack", Version: 1}
+	}
 	if p.auditAck != nil {
 		return kernel.SCIMConnectionDeletionAuditAcknowledgementDescriptor()
 	}
@@ -149,6 +153,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.ssoAck != nil {
+		return connectionDeletionSSOOperation()
+	}
 	if p.auditAck != nil {
 		return kernel.SCIMConnectionDeletionAuditAcknowledgementOperation()
 	}
@@ -192,6 +199,9 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
+	if p.ssoAck != nil {
+		return string(p.scope.Inventory.Connection.ProviderConnectionID)
+	}
 	if p.auditAck != nil {
 		return p.auditAck.original.ConnectionID
 	}
@@ -202,6 +212,9 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if p.ssoAck != nil {
+		return "scim_connection_deletion_sso", kernel.LifecyclePlan{EventType: "scim.connection_deletion_sso.acknowledged.v1", AfterVersion: 1}
+	}
 	if p.auditAck != nil {
 		return "scim_connection_deletion_audit", kernel.LifecyclePlan{EventType: "scim.connection_deletion_audit.acknowledged.v1", AfterVersion: 1}
 	}
@@ -283,6 +296,12 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return identity.FeatureReceipt{}, err
 	}
+	if p.ssoAck != nil {
+		if err := p.applyDeletionSSO(ctx, w); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		return p.receipt(), nil
+	}
 	if p.auditAck != nil {
 		if err := p.applyDeletionAudit(ctx, w, command); err != nil {
 			return identity.FeatureReceipt{}, err
@@ -307,7 +326,11 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	if p.auditAck != nil {
+	if p.ssoAck != nil {
+		if err := p.requireDeletionSSO(ctx, w); err != nil {
+			return err
+		}
+	} else if p.auditAck != nil {
 		if err := p.requireDeletionAudit(ctx, w, command); err != nil {
 			return err
 		}
@@ -335,6 +358,9 @@ func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kern
 }
 
 func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+	if p.ssoAck != nil {
+		return p.recoverDeletionSSO(ctx, w)
+	}
 	if p.auditAck != nil {
 		return p.recoverDeletionAudit(ctx, w)
 	}
@@ -372,6 +398,9 @@ func (p *managedBulkProgressWorker) execute(ctx context.Context, c *kernel.Coord
 		}
 		result, err = c.Commit(work, applied)
 		if err != nil {
+			if p.ssoAck != nil && result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
+				return identity.UnknownCommitError{CommandID: binding.CommandID}
+			}
 			return err
 		}
 	}
