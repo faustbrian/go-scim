@@ -15,8 +15,8 @@ import (
 )
 
 // ManagedDirectoryStartSource is a trusted server-composition selector for
-// one managed connection. It holds no bearer and exposes only the SSO Start
-// proof, not directory reads, provisioning, or synchronization authority.
+// one managed connection. It holds no bearer and exposes only exact SSO Start
+// and pending-deletion checks, not directory data or provisioning authority.
 // A reconstructed selector can recover exact SSO history without requiring
 // that the original source still be live. Zero is invalid.
 type ManagedDirectoryStartSource struct {

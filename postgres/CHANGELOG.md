@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Observe one exact pending managed deletion for trusted SSO directory-work
+  status without row locks or provisioning authority. Retain the original
+  manifest, generation, aggregate-version and trigger fences; fail closed
+  without acknowledging or closing deletion.
+
 - Let the native SSO Group worker select a live managed SCIM source without
   a provisioning bearer or Group/Bulk protocol execution.
 

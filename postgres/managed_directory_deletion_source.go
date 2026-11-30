@@ -26,6 +26,44 @@ func (s *ManagedDirectoryStartSource) PendingDeletionFields(scope ConnectionDele
 	return scope.featureFields(), nil
 }
 
+// ObservePendingDeletion reads one primary snapshot of the exact selected
+// source and original pending managed deletion, including its SSO consumer-v1
+// manifest, generation, aggregate version and trigger binding. It takes no row
+// locks. Missing, changed or unsupported admission is ForbiddenError; storage
+// failures are UnavailableError, and cancellation is returned to the caller.
+// The trusted SSO composition owner must separately authorize the current human
+// around its directory status read. Never expose this as an unauthenticated
+// handler or use success as provisioning authority, an acknowledgement, closure,
+// or detached durable proof. A later mutation still needs RequirePendingDeletion.
+func (s *ManagedDirectoryStartSource) ObservePendingDeletion(ctx context.Context, scope ConnectionDeletionBulkScope) error {
+	if _, err := s.PendingDeletionFields(scope); err != nil {
+		return err
+	}
+	if ctx == nil || s.owner.pool == nil {
+		return ErrInvalidConfiguration
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.owner.config.MaximumDuration)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	rows, err := s.owner.pool.Raw().Query(ctx, directorySyncObservePendingDeletionSQL, scope.args()...)
+	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error {
+		var admitted bool
+		if err := row.Scan(&admitted); err != nil {
+			return err
+		}
+		if !admitted {
+			return identity.UnavailableError{}
+		}
+		return nil
+	})
+	if err != nil {
+		return managedConnectionReadError(ctx, err)
+	}
+	return ctx.Err()
+}
+
 // RequirePendingDeletion locks the exact pending deletion inside the registered
 // SSO generation cleanup Work. Its owner must separately authorize the current
 // administrator, bind the generation, and propagate rejection from both Apply
@@ -115,6 +153,10 @@ func matchesDirectoryPendingDeletionCommand(w kernel.Work, owner kernel.FeatureE
 
 // Retain the same connection fence as provisioning and require the installed
 // SSO consumer contract; an unrelated or future manifest is not evidence.
-const directorySyncPendingDeletionSQL = connectionDeletionBulkProgressTargetSQL + `
- AND d.manifest_version='identity-lifecycle-consumers-v1' AND d.required_consumers->'sso'='1'::jsonb
+const directorySyncPendingDeletionTargetSQL = connectionDeletionBulkProgressTargetSQL + `
+ AND d.manifest_version='identity-lifecycle-consumers-v1' AND d.required_consumers->'sso'='1'::jsonb`
+
+const directorySyncObservePendingDeletionSQL = directorySyncPendingDeletionTargetSQL + `) SELECT true FROM target`
+
+const directorySyncPendingDeletionSQL = directorySyncPendingDeletionTargetSQL + `
  FOR UPDATE OF c FOR SHARE OF d) SELECT true FROM target`

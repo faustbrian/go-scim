@@ -828,6 +828,17 @@ the current Work without requiring a live SCIM bearer. The SSO owner still
 checks current administrator authority and proves the original batch outcome.
 This guard never settles jobs, issues an acknowledgement, or closes deletion.
 
+For deletion-scoped directory-work status, the trusted SSO composition owner
+can call `ManagedDirectoryStartSource.ObservePendingDeletion(ctx, scope)` on
+the selected source. It reads one bounded primary snapshot without row locks
+and requires the same exact original pending admission and SSO consumer-v1
+manifest as the Work guard. A live, absent, foreign, changed or malformed
+admission, canceled read or unavailable primary fails closed. The SSO owner
+must separately authorize the current human around its status read; this is
+not an unauthenticated handler or provisioning authorization. Success is not
+an acknowledgement, closure or detachable durable proof, and does not replace
+`RequirePendingDeletion` for a later mutation. No new migration is required.
+
 For a direct Group-to-User change, also bind `DirectoryGroupEdge.Field`
 to the child. Use `RequireDirectoryGroupEdge` and
 `RequireDirectoryGroupEdgeAtCommit` in place of the source-only fences.
