@@ -811,6 +811,14 @@ of the authorized human Start. Both calls fence the configured connection;
 pending deletion or an expired observation prevents the new generation.
 The provisioning actor remains distinct from the administrator.
 
+For cleanup after a standalone managed deletion, the SSO owner binds the
+fields returned by `PendingDeletionFields` to its registered cleanup command.
+Call `RequirePendingDeletion` in Apply before locking the SSO generation and
+again in the final commit check. It locks the exact pending SCIM admission in
+the current Work without requiring a live SCIM bearer. The SSO owner still
+checks current administrator authority and proves the original batch outcome.
+This guard never settles jobs, issues an acknowledgement, or closes deletion.
+
 For a direct Group-to-User change, also bind `DirectoryGroupEdge.Field`
 to the child. Use `RequireDirectoryGroupEdge` and
 `RequireDirectoryGroupEdgeAtCommit` in place of the source-only fences.

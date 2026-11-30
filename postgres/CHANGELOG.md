@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Require the exact pending SCIM deletion in an authorized SSO cleanup
+  transaction without restoring provisioning authority.
+
 - Apply and replay one signed audit acknowledgement for an exact pending
   managed connection deletion. Require the original retained audit; keep
   the connection denied without completing the cascade.
