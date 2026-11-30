@@ -225,6 +225,23 @@ values and preserves local users, memberships, and unrelated resource fields.
 It neither removes historical request payloads and backups nor finalizes the
 deletion cascade.
 
+Terminal Bulk mutation preparations have a separate retention command. Install
+`ConnectionDeletionBulkPreparationDispositionMigrationSource` after the Bulk
+mutation-preparation, hold, organization, and audit histories. The migration
+checks the existing preparation column without reading any rows, then creates
+empty progress storage. Install it before selecting
+`WithConnectionDeletionBulkPreparationDisposition` and granting
+`ConnectionDeletionBulkPreparationDispositionPermission` for the exact
+pending scope, clear hold and `bulk-mutation-preparations` material.
+`DisposeConnectionDeletionBulkPreparations` visits one terminal parent (up to
+1,000 children) per command. Start at revision zero and use the returned
+revision with a new key until `Exhausted`. Retry an ambiguous result with the
+same key, scope, clear hold revision and still-authorized session. The command
+clears only the stored encrypted child pre-images and preserves the graph,
+terminal results, commands, audit, outbox and local directory records. Keep the
+migration and progress on application rollback. It does not remove standalone
+preparations, historical storage copies or the deletion cascade.
+
 For the organization bridge, install
 `ConnectionDeletionOrganizationAcknowledgementMigrationSource` after the SSO
 acknowledgement and Bulk progress migrations. Select SSO verification with

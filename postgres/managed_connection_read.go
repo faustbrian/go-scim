@@ -43,17 +43,18 @@ func (ManagedConnectionServiceConfig) MarshalJSON() ([]byte, error) {
 // ManagedConnectionService is safe for concurrent bounded calls. It borrows
 // the primary pool and authority readers; it does not own their lifetimes.
 type ManagedConnectionService struct {
-	pool                     *database.Pool
-	organizations            *organizationpg.Repository
-	config                   ManagedConnectionServiceConfig
-	writer                   func() *managedConnectionWriter
-	deletionAudit            *managedDeletionAuditKeys
-	deletionSSO              *managedDeletionSSOKeys
-	deletionOrganization     *managedDeletionOrganizationKeys
-	deletionHoldPolicy       authorization.Service
-	deletionVerifierPolicy   authorization.Service
-	deletionMappingPolicy    authorization.Service
-	deletionExternalIDPolicy authorization.Service
+	pool                          *database.Pool
+	organizations                 *organizationpg.Repository
+	config                        ManagedConnectionServiceConfig
+	writer                        func() *managedConnectionWriter
+	deletionAudit                 *managedDeletionAuditKeys
+	deletionSSO                   *managedDeletionSSOKeys
+	deletionOrganization          *managedDeletionOrganizationKeys
+	deletionHoldPolicy            authorization.Service
+	deletionVerifierPolicy        authorization.Service
+	deletionMappingPolicy         authorization.Service
+	deletionExternalIDPolicy      authorization.Service
+	deletionBulkPreparationPolicy authorization.Service
 }
 
 func (*ManagedConnectionService) Format(s fmt.State, _ rune) {

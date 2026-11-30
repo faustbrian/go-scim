@@ -104,6 +104,9 @@ func (p *managedBulkProgressWorker) runDeletionDisposition(ctx context.Context, 
 	if request := p.externalIDDisposition; request != nil {
 		fields = append(fields, identity.FeatureField{Name: "connection-deletion.external-id-revision",
 			Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedRevision}})
+	} else if request := p.bulkPreparationDisposition; request != nil {
+		fields = append(fields, identity.FeatureField{Name: "connection-deletion.bulk-preparation-revision",
+			Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedRevision}})
 	}
 	return p.run(ctx, key, fields)
 }
@@ -130,6 +133,8 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 		policy, action, material = p.actor.service.deletionMappingPolicy, ConnectionDeletionMappingDispositionPermission, "provisioning-mappings"
 	} else if p.externalIDDisposition != nil {
 		policy, action, material = p.actor.service.deletionExternalIDPolicy, ConnectionDeletionExternalIDDispositionPermission, "current-external-ids"
+	} else if p.bulkPreparationDisposition != nil {
+		policy, action, material = p.actor.service.deletionBulkPreparationPolicy, ConnectionDeletionBulkPreparationDispositionPermission, "bulk-mutation-preparations"
 	}
 	decision, err := policy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,

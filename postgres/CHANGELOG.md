@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Remove only encrypted preparations from terminal Bulk graphs for an exact
+  retired source, preserving graph results and command custody. Use separate
+  retention authorization and durable hold-bound batch progress.
+
 - Clear current User and Group external IDs for a retired SCIM source with a
   separate retention grant and bounded, replayable pages. Preserve local
   records, other resource fields, and historical request custody.

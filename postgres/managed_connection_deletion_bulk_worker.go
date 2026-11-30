@@ -118,27 +118,32 @@ func (p *managedBulkProgressWorker) recheckDisclosure(ctx context.Context, auth 
 }
 
 type managedBulkProgressWorker struct {
-	actor                 managedDeletionActor
-	scope                 ConnectionDeletionBulkProgressScope
-	child                 *ConnectionDeletionUnstartedBulkChildScope
-	abortedChild          bool
-	recoverGroup          bool
-	auditAck              *managedDeletionAuditAck
-	ssoAck                *managedDeletionSSOAck
-	organizationAck       *managedDeletionOrganizationAck
-	holdDecision          *managedDeletionHold
-	verifierDisposition   bool
-	mappingDisposition    bool
-	externalIDDisposition *ConnectionDeletionExternalIDDispositionRequest
-	externalIDResult      externalIDProgress
-	registry              *kernel.ContributorRegistry
-	input                 bulkProgressWorkerInput
-	command               identity.Command
-	result                ConnectionDeletionBulkProgress
-	preparationErr        error
+	actor                      managedDeletionActor
+	scope                      ConnectionDeletionBulkProgressScope
+	child                      *ConnectionDeletionUnstartedBulkChildScope
+	abortedChild               bool
+	recoverGroup               bool
+	auditAck                   *managedDeletionAuditAck
+	ssoAck                     *managedDeletionSSOAck
+	organizationAck            *managedDeletionOrganizationAck
+	holdDecision               *managedDeletionHold
+	verifierDisposition        bool
+	mappingDisposition         bool
+	externalIDDisposition      *ConnectionDeletionExternalIDDispositionRequest
+	externalIDResult           externalIDProgress
+	bulkPreparationDisposition *ConnectionDeletionBulkPreparationDispositionRequest
+	bulkPreparationResult      ConnectionDeletionBulkPreparationDispositionResult
+	registry                   *kernel.ContributorRegistry
+	input                      bulkProgressWorkerInput
+	command                    identity.Command
+	result                     ConnectionDeletionBulkProgress
+	preparationErr             error
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.bulkPreparationDisposition != nil {
+		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-bulk-preparation-disposition", Version: 1}
+	}
 	if p.externalIDDisposition != nil {
 		return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "scim.connection-deletion-external-id-disposition", Version: 1}
 	}
@@ -174,6 +179,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.bulkPreparationDisposition != nil {
+		return connectionDeletionBulkPreparationOperation()
+	}
 	if p.externalIDDisposition != nil {
 		return connectionDeletionExternalIDOperation()
 	}
@@ -235,7 +243,8 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
-	if p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition || p.mappingDisposition || p.externalIDDisposition != nil {
+	if p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition ||
+		p.mappingDisposition || p.externalIDDisposition != nil || p.bulkPreparationDisposition != nil {
 		return string(p.scope.Inventory.Connection.ProviderConnectionID)
 	}
 	if p.auditAck != nil {
@@ -248,6 +257,10 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if request := p.bulkPreparationDisposition; request != nil {
+		return "scim_connection_deletion_bulk_preparations", kernel.LifecyclePlan{EventType: "scim.connection_deletion_bulk_preparations.progressed.v1",
+			BeforeVersion: request.ExpectedRevision, AfterVersion: request.ExpectedRevision + 1}
+	}
 	if request := p.externalIDDisposition; request != nil {
 		return "scim_connection_deletion_external_ids", kernel.LifecyclePlan{EventType: "scim.connection_deletion_external_ids.progressed.v1",
 			BeforeVersion: request.ExpectedRevision, AfterVersion: request.ExpectedRevision + 1}
@@ -349,6 +362,12 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return identity.FeatureReceipt{}, err
 	}
+	if p.bulkPreparationDisposition != nil {
+		if err := p.applyBulkPreparationDisposition(ctx, w); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		return p.receipt(), nil
+	}
 	if p.externalIDDisposition != nil {
 		if err := p.applyExternalIDDisposition(ctx, w); err != nil {
 			return identity.FeatureReceipt{}, err
@@ -409,7 +428,11 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	if p.externalIDDisposition != nil {
+	if p.bulkPreparationDisposition != nil {
+		if err := p.checkBulkPreparationDisposition(ctx, w); err != nil {
+			return err
+		}
+	} else if p.externalIDDisposition != nil {
 		if err := p.checkExternalIDDisposition(ctx, w); err != nil {
 			return err
 		}
@@ -461,6 +484,9 @@ func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kern
 }
 
 func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {
+	if p.bulkPreparationDisposition != nil {
+		return p.recoverBulkPreparationDisposition(ctx, w)
+	}
 	if p.externalIDDisposition != nil {
 		return p.recoverExternalIDDisposition(ctx, w)
 	}
@@ -516,7 +542,8 @@ func (p *managedBulkProgressWorker) execute(ctx context.Context, c *kernel.Coord
 		}
 		result, err = c.Commit(work, applied)
 		if err != nil {
-			if (p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition || p.mappingDisposition || p.externalIDDisposition != nil) &&
+			if (p.ssoAck != nil || p.organizationAck != nil || p.holdDecision != nil || p.verifierDisposition ||
+				p.mappingDisposition || p.externalIDDisposition != nil || p.bulkPreparationDisposition != nil) &&
 				result.Binding == binding && result.Outcome == identity.CommitOutcomeUnknown {
 				return identity.UnknownCommitError{CommandID: binding.CommandID}
 			}
