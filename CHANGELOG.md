@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add an immutable opt-in Group-only Bulk capability profile for admitted
+  ServiceProviderConfig, using the mounted executor's validated limits.
+  Preserve selected resource capabilities and default no-Bulk discovery;
+  this does not enable routes or User/mixed-resource Bulk.
+
 - Represent a retired connection whose provisioning mappings were removed as
   a distinct administrative projection. Ordinary connection records still
   require nonempty mappings.

@@ -102,7 +102,7 @@ func (s *protocolService) serviceProviderConfig() map[string]any {
 	bulk := s.bulkDiscovery.policy
 	if profile := s.providerCapabilities; profile.selected {
 		patch, query, etag = profile.SupportsPatch(), profile.SupportsFilterAndSort(), profile.SupportsETag()
-		bulk = BulkPolicy{}
+		bulk = profile.GroupBulkPolicy()
 	}
 	document := map[string]any{
 		"schemas":        []string{configSchema},

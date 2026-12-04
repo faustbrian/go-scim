@@ -96,6 +96,129 @@ func TestCombinedAdmittedServiceProviderConfigDerivesSelectedCapabilities(t *tes
 	}
 }
 
+func TestCombinedAdmittedServiceProviderConfigDescribesSelectedGroupBulk(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		operations []scim.Operation
+		query      bool
+		root       bool
+	}{
+		{name: "Group Bulk only", operations: []scim.Operation{scim.Bulk}},
+		{name: "Group Bulk with catalogs", operations: []scim.Operation{scim.SchemasList, scim.Bulk, scim.ResourceTypesList}},
+		{name: "Group Bulk with managed resources", operations: []scim.Operation{scim.UserList, scim.GroupGet, scim.Bulk}, query: true},
+		{name: "Group Bulk with root Search", operations: []scim.Operation{scim.Search, scim.Bulk}, query: true, root: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := scim.BulkPolicy{MaxOperations: 27, MaxPayloadBytes: 32768, MaxOperationBytes: 4096}
+			wantPolicy := policy
+			operations := append([]scim.Operation(nil), tc.operations...)
+			profile, err := scim.NewServiceProviderCapabilitiesWithGroupBulk(policy, operations...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy.MaxOperations = 1
+			operations[0] = scim.Operation("changed after construction")
+			returnedPolicy := profile.GroupBulkPolicy()
+			returnedPolicy.MaxPayloadBytes = 16384
+			if profile.GroupBulkPolicy() != wantPolicy || !profile.SupportsPatch() || !profile.SupportsETag() || profile.SupportsFilterAndSort() != tc.query {
+				t.Fatal("Group Bulk profile lost its immutable policy or selected resource capabilities")
+			}
+
+			f := newAdmittedDiscoveryFixture(t)
+			f.config.Limits.PageDefault, f.config.Limits.PageMax = 7, 17
+			f.config.DocumentationURI = "https://scim.example.test/documentation"
+			if tc.root {
+				f.config.RootSnapshotter = rootReadFunc(func(context.Context, scim.Connection, scim.SnapshotBudget) (scim.RootSnapshot, error) {
+					t.Fatal("Group Bulk capability disclosure read the root resource snapshot")
+					return scim.RootSnapshot{}, nil
+				})
+			}
+			f.reset(t)
+			calls := 0
+			out, err := f.service.ExecuteAdmittedServiceProviderConfig(context.Background(), combinedRequest(scim.Request{Operation: scim.ServiceProviderConfig}), profile, func(context.Context) *scim.Error {
+				calls++
+				f.assertNoResourceWork(t)
+				return nil
+			})
+			if err != nil || out.Status != 200 || out.ContentType != "application/scim+json" || out.ETag != "" || out.Location != "" || calls != 1 {
+				t.Fatal("Group Bulk capability disclosure did not complete through one gate", err)
+			}
+			want := map[string]any{
+				"schemas":          []any{"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"},
+				"documentationUri": f.config.DocumentationURI,
+				"patch":            map[string]any{"supported": true},
+				"bulk":             map[string]any{"supported": true, "maxOperations": float64(27), "maxPayloadSize": float64(32768)},
+				"filter":           map[string]any{"supported": tc.query, "maxResults": float64(17)},
+				"changePassword":   map[string]any{"supported": false},
+				"sort":             map[string]any{"supported": tc.query},
+				"etag":             map[string]any{"supported": true},
+				"authenticationSchemes": []any{map[string]any{
+					"type": "oauthbearertoken", "name": "OAuth Bearer Token", "description": "Scoped bearer token",
+					"specUri": "https://www.rfc-editor.org/rfc/rfc6750", "primary": true,
+				}},
+			}
+			if got := object(t, out.Body); !reflect.DeepEqual(got, want) {
+				t.Fatalf("Group Bulk disclosure does not describe the selected executor: got %#v, want %#v", got, want)
+			}
+			f.assertNoResourceWork(t)
+
+			withoutBulk, err := scim.NewServiceProviderCapabilities()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ordinary, err := f.service.ExecuteAdmittedServiceProviderConfig(context.Background(), combinedRequest(scim.Request{Operation: scim.ServiceProviderConfig}), withoutBulk, func(context.Context) *scim.Error { return nil })
+			if err != nil || object(t, ordinary.Body)["bulk"].(map[string]any)["supported"] != false {
+				t.Fatal("Group Bulk selection changed a later no-Bulk disclosure", err)
+			}
+		})
+	}
+}
+
+func TestServiceProviderCapabilitiesWithGroupBulkValidatesSelectionAndPolicy(t *testing.T) {
+	policy := scim.BulkPolicy{MaxOperations: 27, MaxPayloadBytes: 32768, MaxOperationBytes: 4096}
+	for _, operations := range [][]scim.Operation{
+		nil, {scim.GroupPatch}, {scim.Bulk, scim.Bulk}, {scim.Bulk, scim.UserGet, scim.UserGet},
+		{scim.Bulk, scim.ServiceProviderConfig}, {scim.Bulk, scim.Operation("unknown")},
+	} {
+		profile, err := scim.NewServiceProviderCapabilitiesWithGroupBulk(policy, operations...)
+		assertProtocolError(t, scim.Response{}, err, 400, "invalidValue")
+		if profile != (scim.ServiceProviderCapabilities{}) {
+			t.Fatal("invalid Group Bulk operation selection returned capabilities")
+		}
+	}
+	for name, invalid := range map[string]scim.BulkPolicy{
+		"zero":                    {},
+		"no operations":           {MaxPayloadBytes: 32768, MaxOperationBytes: 4096},
+		"excessive operations":    {MaxOperations: 1001, MaxPayloadBytes: 32768, MaxOperationBytes: 4096},
+		"small payload":           {MaxOperations: 27, MaxPayloadBytes: 16383, MaxOperationBytes: 4096},
+		"excessive payload":       {MaxOperations: 27, MaxPayloadBytes: 2097153, MaxOperationBytes: 4096},
+		"small child":             {MaxOperations: 27, MaxPayloadBytes: 32768, MaxOperationBytes: 1023},
+		"excessive child":         {MaxOperations: 27, MaxPayloadBytes: 2097152, MaxOperationBytes: 1048577},
+		"child exceeding payload": {MaxOperations: 27, MaxPayloadBytes: 16384, MaxOperationBytes: 16385},
+	} {
+		t.Run(name, func(t *testing.T) {
+			profile, err := scim.NewServiceProviderCapabilitiesWithGroupBulk(invalid, scim.Bulk)
+			assertProtocolError(t, scim.Response{}, err, 400, "invalidValue")
+			if profile != (scim.ServiceProviderCapabilities{}) {
+				t.Fatal("invalid Group Bulk policy returned capabilities")
+			}
+		})
+	}
+	for _, valid := range []scim.BulkPolicy{
+		{MaxOperations: 1, MaxPayloadBytes: 16384, MaxOperationBytes: 1024},
+		{MaxOperations: 1000, MaxPayloadBytes: 2097152, MaxOperationBytes: 1048576},
+	} {
+		profile, err := scim.NewServiceProviderCapabilitiesWithGroupBulk(valid, scim.Bulk)
+		if err != nil || profile.GroupBulkPolicy() != valid {
+			t.Fatal("valid native Group Bulk policy boundary rejected", err)
+		}
+	}
+	withoutBulk, err := scim.NewServiceProviderCapabilities(scim.GroupPatch)
+	if err != nil || withoutBulk.GroupBulkPolicy() != (scim.BulkPolicy{}) || (scim.ServiceProviderCapabilities{}).GroupBulkPolicy() != (scim.BulkPolicy{}) {
+		t.Fatal("unselected Group Bulk policy must be zero", err)
+	}
+}
+
 func TestCombinedAdmittedServiceProviderConfigRejectsBeforeAdmission(t *testing.T) {
 	profile, err := scim.NewServiceProviderCapabilities(scim.UserList)
 	if err != nil {

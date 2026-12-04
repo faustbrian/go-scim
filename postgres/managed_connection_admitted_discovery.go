@@ -24,15 +24,15 @@ func (s *ManagedConnectionService) ExecuteManagedAdmittedDiscovery(ctx context.C
 	return s.executeManagedDiscovery(ctx, tenant, request, maximumMembers, nil, admit)
 }
 
-// ExecuteManagedAdmittedServiceProviderConfig reads the selected no-Bulk
-// capabilities for an issued managed bearer in its exact tenant. Use a
+// ExecuteManagedAdmittedServiceProviderConfig reads the selected capabilities
+// for an issued managed bearer in its exact tenant. Use a
 // selection derived from the mounted routes and the same trusted Group
 // member limit as those routes. Both User and Group policies authorize the
 // exact operation before one synchronous admission and are checked again
 // with the original native authority before disclosure. The effective page
 // limit comes from this connection. No resource or command is read or written.
 // The request and gate are borrowed for this bounded call as in
-// ExecuteManagedAdmittedDiscovery; no Bulk or catalog operation is selected.
+// ExecuteManagedAdmittedDiscovery; this call mounts no Bulk or catalog route.
 func (s *ManagedConnectionService) ExecuteManagedAdmittedServiceProviderConfig(ctx context.Context, tenant identity.TenantID, request scim.Request, maximumMembers int, capabilities scim.ServiceProviderCapabilities, admit scim.ProtocolAdmission) (scim.Response, error) {
 	return s.executeManagedDiscovery(ctx, tenant, request, maximumMembers, &capabilities, admit)
 }

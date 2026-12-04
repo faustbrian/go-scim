@@ -2,15 +2,17 @@ package scim
 
 import "context"
 
-// ServiceProviderCapabilities describes an explicitly selected no-Bulk route
-// set. The zero value is invalid; construct an empty selection to advertise
-// no resource capabilities. A selection holds no request or authority state.
+// ServiceProviderCapabilities describes an explicitly selected route set.
+// Group-only Bulk requires NewServiceProviderCapabilitiesWithGroupBulk. The
+// zero value is invalid; construct an empty selection to advertise no resource
+// capabilities. A selection holds no request or authority state.
 type ServiceProviderCapabilities struct {
 	selected   bool
 	patch      bool
 	query      bool
 	etag       bool
 	rootSearch bool
+	groupBulk  BulkPolicy
 }
 
 // NewServiceProviderCapabilities derives capabilities from the actual mounted
@@ -43,19 +45,62 @@ func NewServiceProviderCapabilities(operations ...Operation) (ServiceProviderCap
 	return profile, nil
 }
 
-// SupportsPatch reports whether a resource PATCH operation was selected.
+// NewServiceProviderCapabilitiesWithGroupBulk describes an explicitly mounted
+// Group-only Bulk executor together with the selected resource and catalog
+// operations. Exactly one Bulk operation is required. All other operations
+// obey NewServiceProviderCapabilities validation. The policy must be valid and
+// must be the effective policy of that same executor, not a discovery-only
+// setting. Group Bulk children support PATCH and ETags; filtering and sorting
+// are advertised only for separately selected list or Search operations.
+//
+// This immutable selection enables no routes, execution or authority and makes
+// no User or mixed-resource Bulk claim. Inputs are borrowed only for this call.
+func NewServiceProviderCapabilitiesWithGroupBulk(policy BulkPolicy, operations ...Operation) (ServiceProviderCapabilities, error) {
+	if !policy.valid() {
+		return ServiceProviderCapabilities{}, failure(400, "invalidValue")
+	}
+	resourceAndCatalogOperations := make([]Operation, 0, len(operations))
+	bulkSelected := false
+	for _, operation := range operations {
+		if operation != Bulk {
+			resourceAndCatalogOperations = append(resourceAndCatalogOperations, operation)
+			continue
+		}
+		if bulkSelected {
+			return ServiceProviderCapabilities{}, failure(400, "invalidValue")
+		}
+		bulkSelected = true
+	}
+	if !bulkSelected {
+		return ServiceProviderCapabilities{}, failure(400, "invalidValue")
+	}
+	profile, err := NewServiceProviderCapabilities(resourceAndCatalogOperations...)
+	if err != nil {
+		return ServiceProviderCapabilities{}, err
+	}
+	profile.groupBulk = policy
+	profile.patch, profile.etag = true, true
+	return profile, nil
+}
+
+// GroupBulkPolicy returns a detached copy of the explicitly selected Group-only
+// Bulk executor's policy, or zero when Group Bulk was not selected. It makes no
+// User or mixed-resource Bulk claim.
+func (p ServiceProviderCapabilities) GroupBulkPolicy() BulkPolicy { return p.groupBulk }
+
+// SupportsPatch reports whether resource PATCH or Group Bulk was selected.
 func (p ServiceProviderCapabilities) SupportsPatch() bool { return p.patch }
 
 // SupportsFilterAndSort reports whether a list or Search operation was
 // selected. In this profile, every such operation offers both features.
 func (p ServiceProviderCapabilities) SupportsFilterAndSort() bool { return p.query }
 
-// SupportsETag reports whether a selected resource operation uses resource
-// versions, whether on a representation or as a write precondition.
+// SupportsETag reports whether a selected resource operation or Group Bulk uses
+// resource versions, whether on a representation or as a write precondition.
 func (p ServiceProviderCapabilities) SupportsETag() bool { return p.etag }
 
-// ExecuteAdmittedServiceProviderConfig reports only the selected no-Bulk
-// capabilities with the service's effective limits, documentation URI and
+// ExecuteAdmittedServiceProviderConfig reports only the selected capabilities
+// with the service's effective limits, documentation URI and
 // bearer scheme. It does not mount or execute the described routes. Root
 // Search can be selected only when this service has a RootSnapshotter.
 //

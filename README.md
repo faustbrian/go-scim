@@ -124,6 +124,18 @@ connection authority and one bounded admission; mounting routes and accepting
 credentials remain the caller's responsibility. Legacy ordinary and Bulk
 discovery are unchanged.
 
+For a mounted Group-only Bulk executor, use
+`NewServiceProviderCapabilitiesWithGroupBulk(effectiveBulkPolicy, selectedOperations...)`
+with exactly one `Bulk` operation in that same mounted selection, then pass the
+profile to the same admitted ServiceProviderConfig read. The policy is copied
+and validated against the native Bulk bounds. The response advertises its
+effective operation and payload limits, including PATCH and ETags for Group
+children; filter/sort still require selected list or Search operations.
+`GroupBulkPolicy()` returns a copy of that policy, or zero for a no-Bulk
+selection. This opt-in neither mounts nor executes Bulk, adds authority, nor
+claims User or mixed-resource Bulk support. The original constructor continues
+to reject `Bulk`, and default discovery remains unchanged.
+
 Combined root `.search` is available only with an explicit `RootSnapshotter`
 owning one complete bounded mixed User/Group transaction or immutable view.
 The same public Execute surface performs schema-aware filtering, sorting,
