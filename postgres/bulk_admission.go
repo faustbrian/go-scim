@@ -26,6 +26,7 @@ type GroupBulkService struct {
 	allowUsers            bool
 	managedUserCreate     bool
 	managedUserDelete     bool
+	managedUserReplace    bool
 	retainTypedValidation bool
 }
 
@@ -198,7 +199,7 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	if ordinal != nil && (*ordinal < 0 || *ordinal >= len(children)) {
 		return preparedBulkGraph{}, scim.NewError(400, "invalidValue")
 	}
-	var managedUserCreate, managedUserDelete bool
+	var managedUserCreate, managedUserDelete, managedUserReplace bool
 	for _, child := range children {
 		if child.Target.ResourceType != "User" || s.allowUsers {
 			continue
@@ -208,6 +209,8 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 			managedUserCreate = true
 		case s.managedUserDelete && child.Method == "DELETE":
 			managedUserDelete = true
+		case s.managedUserReplace && child.Method == "PUT":
+			managedUserReplace = true
 		default:
 			return preparedBulkGraph{}, scim.NewError(501, "")
 		}
@@ -224,17 +227,21 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	}
 	profile := s.profile
 	// Select the custody domain by the managed User methods in this request, not
-	// by everything the deployment now permits. Retain the prior Group-only and
-	// managed DELETE-only digests unchanged when the POST option is added.
+	// by everything the deployment now permits. Each new selection extends only
+	// graphs that actually use it, preserving all prior Group/POST/DELETE digests.
 	if managedUserDelete {
 		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-delete-v1\x00"), s.profile[:]...))
 	}
 	if managedUserCreate {
 		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-create-v1\x00"), profile[:]...))
 	}
+	if managedUserReplace {
+		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-replace-v1\x00"), profile[:]...))
+	}
 	p := &nativePhase{service: s.native, admission: *i, bulk: &bulkAdmissionPhase{
 		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: profile,
 		managedUserDelete:     managedUserDelete,
+		managedUserReplace:    managedUserReplace,
 		retainTypedValidation: s.retainTypedValidation,
 	}}
 	return preparedBulkGraph{phase: p, plan: plan, response: response}, nil

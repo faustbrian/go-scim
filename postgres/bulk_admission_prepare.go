@@ -22,8 +22,13 @@ type bulkAdmissionPhase struct {
 	allocation                   []bulkAllocation
 	preparationSchema            uint8
 	managedUserDelete            bool
+	managedUserReplace           bool
 	executionOrganizationVersion uint64
 	retainTypedValidation        bool
+}
+
+func (p *bulkAdmissionPhase) managedSuccessorGraph() bool {
+	return p.managedUserDelete || p.managedUserReplace
 }
 
 type bulkAllocation struct {

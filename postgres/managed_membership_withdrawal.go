@@ -158,9 +158,9 @@ func (p *nativePhase) applyManagedWithdrawal(ctx context.Context, w kernel.Work,
 		return err
 	}
 	p.withdrawal = &managedWithdrawalEffect{update: work.update, effect: effect}
-	if p.bulkChild != nil && p.bulkChild.managedDelete {
+	if p.bulkChild != nil && p.bulkChild.selectsManagedSuccessor() {
 		// The Organization owner authenticates the exact committed predecessor
-		// on recovery. A Bulk 204 alone does not identify a membership effect.
+		// on recovery. A successful child alone does not identify an effect.
 		return p.service.organizations.RecordDirectoryMembershipSuccessor(ctx, w, p, command, effect)
 	}
 	return nil

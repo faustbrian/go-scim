@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	identity "github.com/faustbrian/go-identity"
+	migrations "github.com/faustbrian/go-migrations/v3"
 	organizationpg "github.com/faustbrian/go-organization/postgres"
 	scim "github.com/faustbrian/go-scim"
 )
@@ -270,13 +271,16 @@ func TestManagedConnectionBulkUserDeleteResumesGroupAfterCommittedWithdrawal(t *
 	}
 }
 
-func managedBulkUserDeleteFixture(t *testing.T) (*managedDeletionVerifierFixture, ConnectionCreateResult, scim.Response, string, string) {
+func managedBulkUserDeleteFixture(t *testing.T, extraSources ...migrations.Source) (*managedDeletionVerifierFixture, ConnectionCreateResult, scim.Response, string, string) {
 	t.Helper()
 	v := newManagedDeletionBulkPreparationFixture(t)
 	f := v.f
 	installSource(t, f.ctx, f.pool, organizationpg.DirectoryMembershipSuccessorMigrationSource{Version: 83})
 	installSource(t, f.ctx, f.pool, organizationpg.DirectoryTeamRoleSuccessorMigrationSource{Version: 84})
 	installSource(t, f.ctx, f.pool, organizationpg.ManagedSCIMMembershipSuccessorMigrationSource{Version: 85})
+	for _, source := range extraSources {
+		installSource(t, f.ctx, f.pool, source)
+	}
 	connection, err := v.service.ConnectionCreate(f.ctx, managedConnectionCreateRequest(t, f, "managed-bulk-user-delete", "managed-bulk-user-delete-connection"))
 	if err != nil || connection.Bearer.Token() == "" {
 		t.Fatal("issue actual managed bearer for native Bulk User deletion", err)

@@ -241,6 +241,9 @@ func (p *nativePhase) validOriginalWithdrawal(input originalInput) bool {
 		return false
 	}
 	user := input.deactivationUser()
+	if p.bulkChild != nil && p.bulkChild.managedReplace && input.Current != nil && p.inactive != (user != "") {
+		return false
+	}
 	if user == "" {
 		// Legacy deactivation preparations carry neither subject field. Their
 		// committed receipts remain readable; Apply cannot newly deactivate.
@@ -416,7 +419,8 @@ func managedUserPatchKey(intent scim.WriteIntent) (string, error) {
 }
 
 func (p *nativePhase) managedUserReplace() bool {
-	return p.service.managed != nil && !p.bootstrap && p.bulkChild == nil && p.intent.Operation == scim.UserReplace
+	return p.service.managed != nil && !p.bootstrap && p.intent.Operation == scim.UserReplace &&
+		(p.bulkChild == nil || p.bulkChild.managedReplace)
 }
 
 // Only the explicit admitted managed Group Replace entry point selects durable

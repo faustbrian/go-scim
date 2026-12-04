@@ -22,7 +22,7 @@ WHERE parent.parent_id=child.parent_id AND child.parent_id=$1 AND child.ordinal=
 // acknowledged preparation gives no new lease or authorization to mutate.
 func (p *nativePhase) prepareBulkMutationOriginal(ctx context.Context, parent originalInput) (originalInput, error) {
 	expected := parent.Admission
-	if p.bulkChild.managedDeleteGraph {
+	if p.bulkChild.managedSuccessorGraph {
 		expected.OrganizationVersion = p.bulkChild.original.Admission.OrganizationVersion
 	}
 	admission, err := p.service.restoreAdmission(expected, parent.At)

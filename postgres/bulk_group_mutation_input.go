@@ -66,6 +66,11 @@ func (p *nativePhase) openBulkMutationInput(ctx context.Context, wire []byte, pa
 	if json.Unmarshal(plain, &input) != nil {
 		return originalInput{}, identity.UnavailableError{}
 	}
+	if p.bulkChild.managedReplace && len(p.intent.CanonicalRequest) == 0 {
+		// Only replay lacks a normalized WriteIntent. The original, authenticated
+		// per-child preparation retains the explicit-inactive selection.
+		p.inactive = input.ManagedReplaceUser != ""
+	}
 	if err := p.validateBulkMutationInput(input, parent); err != nil {
 		return originalInput{}, err
 	}
@@ -138,7 +143,7 @@ func (p *nativePhase) validateBulkMutationInput(input originalInput, parent orig
 		return identity.UnavailableError{}
 	}
 	admission := input.Admission
-	if p.bulkChild.managedDeleteGraph {
+	if p.bulkChild.managedSuccessorGraph {
 		if admission.OrganizationVersion < parent.Admission.OrganizationVersion {
 			return identity.UnavailableError{}
 		}

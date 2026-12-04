@@ -771,6 +771,18 @@ organization membership or verified identifier is inferred. PUT, PATCH and
 cycles involving Users remain unselected. Enabling POST does not change the
 exact retry identity of older Group and managed DELETE requests.
 
+Use `ManagedConnectionService.ExecuteManagedBulkWithUserReplaceProtocol`
+with the same policy to select acyclic conditional User PUT. Install the
+Organization `ManagedSCIMMembershipReplaceSuccessorMigrationSource` after
+the DELETE successor history before selecting it. Explicit `active:false`
+retains the original source withdrawal and its organization successor in the
+child Work. Ordinary replacements keep their existing omission and stale
+version behavior, with no membership grant or withdrawal. A later child uses
+only the authenticated committed prefix to advance the original organization
+version; it does not renew the original credential or deadline. User PATCH
+and cycles remain unselected. Graphs without User PUT keep their old retry
+identities even when this option is enabled.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

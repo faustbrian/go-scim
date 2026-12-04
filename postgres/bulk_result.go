@@ -63,7 +63,7 @@ func (s *GroupBulkService) writeBulkResult(ctx context.Context, prepared prepare
 	targets := p.bulk.createTargets()
 	authorized := make(map[disclosure]struct{})
 	var rows []bulkChildRow
-	if p.bulk.managedUserDelete {
+	if p.bulk.managedSuccessorGraph() {
 		var err error
 		rows, err = p.bulk.childRows()
 		if err != nil {
@@ -94,9 +94,10 @@ func (s *GroupBulkService) writeBulkResult(ctx context.Context, prepared prepare
 			}
 			authorized[key] = struct{}{}
 		}
-		if p.bulk.managedUserDelete && op == scim.UserDelete && result.Status == scim.BulkChildSucceeded {
+		managedMutation := p.bulk.managedUserDelete && op == scim.UserDelete || p.bulk.managedUserReplace && op == scim.UserReplace
+		if managedMutation && result.Status == scim.BulkChildSucceeded {
 			child := p.bulk.childExecution(p.original, rows[ordinal], p.bulk.children[ordinal], targets, op, target, 0)
-			if err := p.checkManagedBulkDeleteDisclosure(ctx, child); err != nil {
+			if err := p.checkManagedBulkMutationDisclosure(ctx, child, result); err != nil {
 				return nil, err
 			}
 		} else if err := s.native.checkBulkChildDisclosure(ctx, op, result); err != nil {

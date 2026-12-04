@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into acyclic managed User PUT in Bulk. Explicit inactive replacements
+  retire the exact directory membership source in the child Work and retain
+  the committed organization successor for ordered restart. Prior Bulk
+  selections and their original request identities are unchanged.
+
 - Withdraw the exact directory membership source when standalone managed User
   Replace explicitly makes its projection inactive. Keep unrelated membership,
   omitted-activity replacement and original receipt replay unchanged.

@@ -43,6 +43,20 @@ func (b *protocolBridge) Prepare(ctx context.Context, intent scim.WriteIntent) (
 		}
 		p.bulkChild = i.bulkChild
 		p.original = i.bulkChild.original
+		if p.bulkChild.managedReplace {
+			if p.bulkChild.replaceParent == nil {
+				return scim.PreparedWrite{}, identity.UnavailableError{}
+			}
+			p.inactive, err = managedReplaceRequestsInactive(intent.CanonicalRequest)
+			if err != nil {
+				return scim.PreparedWrite{}, err
+			}
+			p.original, err = p.prepareBulkMutationOriginal(ctx, *p.bulkChild.replaceParent)
+			if err != nil {
+				return scim.PreparedWrite{}, err
+			}
+			p.bulkChild.original = p.original
+		}
 		p.coordinator, p.registry, err = b.service.coordinator(p)
 		if err != nil {
 			return scim.PreparedWrite{}, err
@@ -257,7 +271,7 @@ func (b *protocolBridge) executeResourceWrite(ctx context.Context, p *nativePhas
 	result, err := p.execute(ctx)
 	if result.Outcome == identity.CommitOutcomeCommitted && err == nil {
 		if p.bulkChild != nil {
-			if err := b.service.recheckRead(ctx, &p.admission); err != nil {
+			if err := p.recheckMutationAcknowledgement(ctx); err != nil {
 				return scim.WriteResult{Outcome: scim.WriteOutcomeUnknown}, err
 			}
 			return scim.WriteResult{Outcome: scim.WriteOutcomeCommitted, Resource: &p.resource}, nil

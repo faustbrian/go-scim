@@ -20,8 +20,18 @@ type bulkChildExecution struct {
 	resourceFreeDependency bool
 	retainTypedValidation  bool
 	managedDelete          bool
-	managedDeleteGraph     bool
+	managedReplace         bool
+	managedSuccessorGraph  bool
+	replaceParent          *originalInput
 	plannerDenial          kernel.FeatureFailureCode
+}
+
+func (p *bulkChildExecution) selectsManagedSuccessor() bool {
+	return p.managedDelete || p.managedReplace
+}
+
+func (p *bulkChildExecution) hasManagedWithdrawal() bool {
+	return p.managedDelete || p.managedReplace && p.original.ManagedWithdrawal != nil
 }
 
 const bulkInvalidChild scim.Operation = "identity.scim.bulk-child-invalid"
@@ -167,8 +177,8 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 		}
 	}
 	if checkpoint.Status == scim.BulkChildSucceeded || checkpoint.Status == scim.BulkChildFailed || checkpoint.Status == scim.BulkChildSkipped {
-		if phase.managedDelete && checkpoint.Status == scim.BulkChildSucceeded {
-			if err := parent.checkManagedBulkDeleteDisclosure(ctx, phase); err != nil {
+		if phase.selectsManagedSuccessor() && checkpoint.Status == scim.BulkChildSucceeded {
+			if err := parent.checkManagedBulkMutationDisclosure(ctx, phase, checkpoint); err != nil {
 				return result, err
 			}
 		} else if err := s.native.checkBulkChildDisclosure(ctx, operation, checkpoint); err != nil {
@@ -216,7 +226,11 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if operation != scim.GroupCreate && (resolved.Target.ResourceID != target || scim.Version(resolved.Version) != phase.ifMatch) {
 		return result, identity.UnavailableError{}
 	}
-	if nativeMutation(operation) && phase.ifMatch != "" {
+	if phase.managedReplace {
+		// Only Store.Prepare has the root's fully normalized User replacement.
+		// Keep the admitted parent for the same per-child preparation and AAD.
+		phase.replaceParent = &parent.original
+	} else if nativeMutation(operation) && phase.ifMatch != "" {
 		preparer := nativePhase{service: s.native, bulkChild: phase, intent: scim.WriteIntent{
 			Operation: operation, Scope: parent.admission.connection.Scope, ResourceID: target, IfMatch: phase.ifMatch,
 		}}
@@ -328,7 +342,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if err != nil || checkpoint.Status != scim.BulkChildSucceeded || response.Status != checkpoint.Code || response.ETag != checkpoint.Version {
 		return result, identity.UnavailableError{}
 	}
-	if phase.managedDelete {
+	if phase.hasManagedWithdrawal() {
 		if i.phase == nil || i.phase.bulkChild != phase || i.phase.withdrawal == nil {
 			return result, identity.UnavailableError{}
 		}
@@ -344,7 +358,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if err := s.native.recheckRead(ctx, &i); err != nil {
 		return result, err
 	}
-	if phase.managedDelete {
+	if phase.hasManagedWithdrawal() {
 		parent.admission.organization.Version = i.organization.Version
 		parent.bulk.executionOrganizationVersion = i.organization.Version
 	}
@@ -480,9 +494,10 @@ func (p *bulkAdmissionPhase) childExecution(parent originalInput, row bulkChildR
 		phase = newBulkChildExecution(parent, row, op, target, ifMatch)
 		phase.plannerDenial = plannerDenial
 		phase.managedDelete = p.managedUserDelete && op == scim.UserDelete
+		phase.managedReplace = p.managedUserReplace && op == scim.UserReplace
 	}
 	phase.retainTypedValidation = p.retainTypedValidation
-	phase.managedDeleteGraph = p.managedUserDelete
+	phase.managedSuccessorGraph = p.managedSuccessorGraph()
 	return phase
 }
 

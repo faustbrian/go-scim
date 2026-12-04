@@ -32,15 +32,21 @@ func (p *nativePhase) restoreManagedBulkExecution(ctx context.Context, rows []bu
 	for _, component := range p.bulk.components {
 		for _, ordinal := range component.Operations {
 			op, target, _ := p.bulk.selectChild(ordinal, targets)
-			if op != scim.UserDelete || results[ordinal].Status != scim.BulkChildSucceeded {
+			if results[ordinal].Status != scim.BulkChildSucceeded {
 				continue
 			}
 			child := p.bulk.childExecution(p.original, rows[ordinal], p.bulk.children[ordinal], targets, op, target, 0)
-			phase, err := p.readManagedBulkDeletePhase(ctx, child)
+			if !child.selectsManagedSuccessor() {
+				continue
+			}
+			phase, err := p.readManagedBulkMutationPhase(ctx, child)
 			if err != nil {
 				return err
 			}
-			proof, err := phase.committedManagedBulkDelete(ctx)
+			if phase.original.ManagedWithdrawal == nil {
+				continue // Ordinary successful Replace has no organization effect.
+			}
+			proof, err := phase.committedManagedBulkWithdrawal(ctx)
 			if err != nil {
 				return err
 			}
@@ -61,23 +67,23 @@ func (p *nativePhase) restoreManagedBulkExecution(ctx context.Context, rows []bu
 	return nil
 }
 
-func (p *nativePhase) readManagedBulkDeletePhase(ctx context.Context, child *bulkChildExecution) (*nativePhase, error) {
-	if !child.managedDelete || child.row.Cyclic {
+func (p *nativePhase) readManagedBulkMutationPhase(ctx context.Context, child *bulkChildExecution) (*nativePhase, error) {
+	if !child.selectsManagedSuccessor() || child.row.Cyclic {
 		return nil, identity.UnavailableError{}
 	}
 	phase := &nativePhase{service: p.service, bulkChild: child, admission: p.admission, intent: scim.WriteIntent{
-		Operation: scim.UserDelete, Scope: p.admission.connection.Scope, ResourceID: child.original.ID, IfMatch: child.ifMatch,
+		Operation: child.original.Operation, Scope: p.admission.connection.Scope, ResourceID: child.original.ID, IfMatch: child.ifMatch,
 	}}
 	input, ok, err := phase.readBulkMutationOriginal(ctx, p.original)
-	if err != nil || !ok || input.ManagedWithdrawal == nil {
+	if err != nil || !ok || input.ManagedWithdrawal == nil && (child.managedDelete || phase.inactive) {
 		return nil, identity.UnavailableError{}
 	}
 	phase.original = input
 	return phase, nil
 }
 
-func (p *nativePhase) committedManagedBulkDelete(ctx context.Context) (organizationpg.DirectorySourceCommittedChild, error) {
-	const operation = string(scim.UserDelete)
+func (p *nativePhase) committedManagedBulkWithdrawal(ctx context.Context) (organizationpg.DirectorySourceCommittedChild, error) {
+	operation := p.operation()
 	var zero organizationpg.DirectorySourceCommittedChild
 	c := p.service.config()
 	user := p.originalUserID()
@@ -87,20 +93,27 @@ func (p *nativePhase) committedManagedBulkDelete(ctx context.Context) (organizat
 	}
 	query := identity.RecoveryQuery{
 		CommandID: p.original.Command, TenantID: c.Scope.TenantID, UserID: user,
-		ActorID: c.ActorID, ActorKind: authorization.SubjectServiceAccount, OperationID: operation, RecordID: p.original.ID,
+		ActorID: c.ActorID, ActorKind: authorization.SubjectServiceAccount, OperationID: operation.OperationID, RecordID: p.original.ID,
 	}
-	caller := p.service.caller(operation, string(user), "identity.user")
+	caller := p.service.caller(operation.OperationID, string(user), "identity.user")
 	receipt, err := coordinator.RecoverFeatureCommand(ctx, query, caller)
-	if err != nil || receipt.Binding.CorrelationID != string(p.bulkChild.parent) || receipt.Feature == nil || receipt.Feature.Operation != managedDeleteOperation() {
+	if err != nil || receipt.Binding.CorrelationID != string(p.bulkChild.parent) || receipt.Feature == nil || receipt.Feature.Operation != operation {
 		return zero, identity.ForbiddenError{}
 	}
-	return organizationpg.NewManagedSCIMDirectoryCommittedChild(p.managedSource(p.original.ID, user), receipt)
+	source := p.managedSource(p.original.ID, user)
+	if p.bulkChild.managedReplace {
+		return organizationpg.NewManagedSCIMDirectoryCommittedReplaceChild(source, receipt)
+	}
+	return organizationpg.NewManagedSCIMDirectoryCommittedChild(source, receipt)
 }
 
-func (p *nativePhase) checkManagedBulkDeleteDisclosure(ctx context.Context, child *bulkChildExecution) error {
-	phase, err := p.readManagedBulkDeletePhase(ctx, child)
+func (p *nativePhase) checkManagedBulkMutationDisclosure(ctx context.Context, child *bulkChildExecution, result scim.BulkChildResult) error {
+	phase, err := p.readManagedBulkMutationPhase(ctx, child)
 	if err != nil {
 		return err
+	}
+	if phase.original.ManagedWithdrawal == nil {
+		return p.service.checkBulkChildDisclosure(ctx, phase.intent.Operation, result)
 	}
 	user, err := p.service.directory.Get(ctx, identity.GetUserQuery{
 		TenantID: p.service.config().Scope.TenantID, UserID: phase.originalUserID(),

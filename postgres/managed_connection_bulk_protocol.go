@@ -61,6 +61,21 @@ type ManagedBulkPolicy struct {
 // requests that use only the previously selected operations. User PUT, PATCH
 // and cycles involving Users are not selected. No HTTP or discovery is mounted.
 func (s *ManagedConnectionService) ExecuteManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, false, admit)
+}
+
+// ExecuteManagedBulkWithUserReplaceProtocol additionally selects acyclic User
+// PUT with a strong original child version and full writable replacement data.
+// Explicit inactive replacements retire only their exact directory source in
+// the same Work. Apply the optional Organization Replace successor history
+// before enabling this profile; a later child uses only the exact committed
+// successor without renewing admission. POST and DELETE retain their options;
+// User PATCH and cycles remain unsupported. No HTTP or discovery is mounted.
+func (s *ManagedConnectionService) ExecuteManagedBulkWithUserReplaceProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, true, admit)
+}
+
+func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, userReplace bool, admit scim.ProtocolAdmission) ([]byte, error) {
 	if s == nil || ctx == nil || s.writer == nil || admit == nil {
 		return nil, scim.NewError(503, "")
 	}
@@ -83,5 +98,6 @@ func (s *ManagedConnectionService) ExecuteManagedBulkProtocol(ctx context.Contex
 		return nil, scim.NewError(503, "")
 	}
 	graph.managedUserCreate, graph.managedUserDelete = policy.UserCreate, policy.UserDelete
+	graph.managedUserReplace = userReplace
 	return (&BulkService{graph: graph}).ExecuteBulkProtocol(ctx, request, admit)
 }
