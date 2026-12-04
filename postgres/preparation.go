@@ -30,13 +30,21 @@ type originalInput struct {
 	// Schema 2 retains the pre-mutation projection, not another outcome or
 	// permission. The existing journal alone decides whether effects committed.
 	// Old schema-1 creation/bootstrap custody remains byte-compatible.
-	Operation         scim.Operation          `json:",omitempty"`
-	Current           *scim.Resource          `json:",omitempty"`
-	KernelVersion     uint64                  `json:",omitempty"`
-	UserAuthority     uint64                  `json:",omitempty"`
-	Generation        int64                   `json:",omitempty"`
-	ManagedWithdrawal *managedWithdrawalInput `json:",omitempty"`
-	ManagedPatchUser  identity.UserID         `json:",omitempty"`
+	Operation          scim.Operation          `json:",omitempty"`
+	Current            *scim.Resource          `json:",omitempty"`
+	KernelVersion      uint64                  `json:",omitempty"`
+	UserAuthority      uint64                  `json:",omitempty"`
+	Generation         int64                   `json:",omitempty"`
+	ManagedWithdrawal  *managedWithdrawalInput `json:",omitempty"`
+	ManagedPatchUser   identity.UserID         `json:",omitempty"`
+	ManagedReplaceUser identity.UserID         `json:",omitempty"`
+}
+
+func (i originalInput) deactivationUser() identity.UserID {
+	if i.ManagedReplaceUser != "" {
+		return i.ManagedReplaceUser
+	}
+	return i.ManagedPatchUser
 }
 
 // Preserve the existing 4 KiB scalar provenance allowance while adding at most
@@ -152,9 +160,13 @@ func (p *nativePhase) newOriginalInput(ctx context.Context, command identity.Com
 				input.KernelVersion, input.UserAuthority = status.User.Version, status.AuthorityVersion
 			}
 			if p.inactive {
-				input.ManagedPatchUser = user
+				if p.managedUserReplace() {
+					input.ManagedReplaceUser = user
+				} else {
+					input.ManagedPatchUser = user
+				}
 			}
-			if p.managedDelete() || p.inactive && current.Version == p.intent.IfMatch && !inactiveProjection(&current) {
+			if p.managedDelete() || p.inactive && current.Version == p.intent.IfMatch && (p.managedUserReplace() || !inactiveProjection(&current)) {
 				if err := p.prepareManagedWithdrawal(ctx, &input, user); err != nil {
 					return originalInput{}, err
 				}
@@ -225,18 +237,22 @@ func (p *nativePhase) restoreOriginal(ctx context.Context, b kernel.RequestKeyPr
 }
 
 func (p *nativePhase) validOriginalWithdrawal(input originalInput) bool {
-	if input.ManagedPatchUser == "" {
-		// Legacy PATCH preparations carry neither field. Their existing
+	if input.ManagedPatchUser != "" && !p.managedUserPatch() || input.ManagedReplaceUser != "" && !p.managedUserReplace() {
+		return false
+	}
+	user := input.deactivationUser()
+	if user == "" {
+		// Legacy deactivation preparations carry neither subject field. Their
 		// committed receipts remain readable; Apply cannot newly deactivate.
 		return (input.ManagedWithdrawal != nil) == (p.managedDelete() && input.Current != nil) &&
 			(input.ManagedWithdrawal == nil || validManagedWithdrawal(input.ManagedWithdrawal))
 	}
-	if _, err := identity.ParseSubjectID(string(input.ManagedPatchUser)); err != nil || !p.inactive || input.Current == nil {
+	if _, err := identity.ParseSubjectID(string(user)); err != nil || !p.inactive || input.Current == nil {
 		return false
 	}
-	want := input.Current.Version == p.intent.IfMatch && !inactiveProjection(input.Current)
+	want := input.Current.Version == p.intent.IfMatch && (p.managedUserReplace() || !inactiveProjection(input.Current))
 	return (input.ManagedWithdrawal != nil) == want && (!want ||
-		validManagedWithdrawal(input.ManagedWithdrawal) && input.ManagedWithdrawal.UserID == input.ManagedPatchUser)
+		validManagedWithdrawal(input.ManagedWithdrawal) && input.ManagedWithdrawal.UserID == user)
 }
 
 func (p *nativePhase) validateUserOriginal(input originalInput) error {

@@ -60,6 +60,10 @@ func (b *protocolBridge) Prepare(ctx context.Context, intent scim.WriteIntent) (
 			return scim.PreparedWrite{}, prepareError(err)
 		}
 	} else if p.managedUserReplace() {
+		p.inactive, err = managedReplaceRequestsInactive(intent.CanonicalRequest)
+		if err != nil {
+			return scim.PreparedWrite{}, err
+		}
 		key, err := managedUserReplaceKey(intent)
 		if err != nil {
 			return scim.PreparedWrite{}, err
@@ -232,9 +236,9 @@ func (b *protocolBridge) commitUpdate(ctx context.Context, p *nativePhase, prepa
 	if json.Unmarshal(wire, &p.resource) != nil {
 		return scim.WriteResult{}, identity.UnavailableError{}
 	}
-	if p.managedUserPatch() {
-		transition := p.deactivatesProjection()
-		if transition && !p.inactive || p.original.ManagedPatchUser != "" && transition != (p.original.ManagedWithdrawal != nil) {
+	if p.managedUserPatch() || p.managedUserReplace() {
+		withdraw := p.deactivationRequiresWithdrawal()
+		if withdraw && !p.inactive || p.original.deactivationUser() != "" && withdraw != (p.original.ManagedWithdrawal != nil) {
 			return scim.WriteResult{}, identity.UnavailableError{}
 		}
 	}

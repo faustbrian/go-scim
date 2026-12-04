@@ -36,6 +36,15 @@ Users milestone is not organization provisioning or whole-unit qualification.
 
 ## Managed connection provisioning
 
+An explicitly selected standalone managed User Replace can set `active:false`
+and retire the exact current directory membership source in the same transaction
+as the projection and mapped attributes. Other directory sources and independent
+local memberships remain in effect. A fresh explicit inactive Replace also
+settles any current directory source on an already-inactive projection.
+Omitting `active` or explicitly restoring
+`active:true` does not infer a directory grant or withdraw one. A retry of the
+original completed Replace retains its original result; this is not Bulk PUT.
+
 Apply `ManagedConnectionsMigrationSource` alongside the native SCIM migrations.
 Select `NewManagedConnectionService` with the native session and provisioning
 composition. The administrator that creates a managed connection can receive

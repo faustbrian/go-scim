@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Withdraw the exact directory membership source when standalone managed User
+  Replace explicitly makes its projection inactive. Keep unrelated membership,
+  omitted-activity replacement and original receipt replay unchanged.
+
 - Select managed acyclic User POST and DELETE independently alongside Groups.
   User POST uses the existing managed identity and projection owners and does
   not grant organization membership. Group-only and DELETE-only exact retries

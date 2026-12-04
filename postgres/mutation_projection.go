@@ -17,8 +17,8 @@ func (p *nativePhase) originalUserID() identity.UserID {
 	if input := p.original.ManagedWithdrawal; input != nil {
 		return input.UserID
 	}
-	if p.original.ManagedPatchUser != "" {
-		return p.original.ManagedPatchUser
+	if user := p.original.deactivationUser(); user != "" {
+		return user
 	}
 	return identity.UserID(p.original.ID)
 }
@@ -83,7 +83,7 @@ func (p *nativePhase) requireOriginalProjection(ctx context.Context, w kernel.Wo
 	query := `SELECT generation,resource,deleted_at FROM scim.users WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 AND resource_id=$5 FOR UPDATE`
 	if p.group() {
 		query = `SELECT generation,resource,deleted_at FROM scim.groups WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 AND resource_id=$5 FOR UPDATE`
-	} else if p.original.ManagedWithdrawal != nil || p.original.ManagedPatchUser != "" {
+	} else if p.original.ManagedWithdrawal != nil || p.original.deactivationUser() != "" {
 		query = managedWithdrawalLockSQL
 		args = append(args, string(p.originalUserID()))
 	}

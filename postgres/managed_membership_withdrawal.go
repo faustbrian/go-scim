@@ -84,7 +84,11 @@ func (p *nativePhase) managedUpdate(original originalInput, admission invocation
 	}
 	update := organizationpg.NewManagedSCIMMembershipWithdrawal
 	if p.inactive {
-		update = organizationpg.NewManagedSCIMMembershipDeactivation
+		if p.managedUserReplace() {
+			update = organizationpg.NewManagedSCIMMembershipReplaceDeactivation
+		} else {
+			update = organizationpg.NewManagedSCIMMembershipDeactivation
+		}
 	}
 	return update(organizationpg.DirectoryMembershipInput{
 		Source: p.managedSource(original.ID, input.UserID), ActorID: p.service.config().ActorID, Organization: admission.organization,

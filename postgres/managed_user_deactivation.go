@@ -46,6 +46,26 @@ func managedPatchRequestsInactive(wire []byte) (bool, error) {
 	return inactive, nil
 }
 
+// Replace receives the protocol owner's complete normalized writable document.
+// An omitted core activity attribute is not an explicit directory withdrawal.
+func managedReplaceRequestsInactive(wire []byte) (bool, error) {
+	var canonical struct {
+		Operation scim.Operation
+		Body      map[string]json.RawMessage
+	}
+	if json.Unmarshal(wire, &canonical) != nil || canonical.Operation != scim.UserReplace || canonical.Body == nil {
+		return false, identity.UnavailableError{}
+	}
+	switch string(canonical.Body["active"]) {
+	case "false":
+		return true, nil
+	case "", "true":
+		return false, nil
+	default:
+		return false, identity.UnavailableError{}
+	}
+}
+
 func inactiveProjection(resource *scim.Resource) bool {
 	if resource == nil {
 		return false
@@ -54,13 +74,19 @@ func inactiveProjection(resource *scim.Resource) bool {
 	return explicit && !active
 }
 
-func (p *nativePhase) deactivatesProjection() bool {
-	return p.managedUserPatch() && p.original.Current != nil && !inactiveProjection(p.original.Current) && inactiveProjection(&p.resource)
+func (p *nativePhase) deactivationRequiresWithdrawal() bool {
+	if p.original.Current == nil || !inactiveProjection(&p.resource) {
+		return false
+	}
+	// An explicit inactive Replace is a full desired-state update. An already
+	// inactive projection may still have a current directory source; only its
+	// withdrawal owner can classify an absent or retired source as a no-op.
+	return p.managedUserReplace() || p.managedUserPatch() && !inactiveProjection(p.original.Current)
 }
 
 // Old encrypted preparations can still replay a previously committed exact
 // result. If one reaches Apply, it cannot make a new partial deactivation:
 // the old request did not freeze an authoritative source withdrawal.
 func (p *nativePhase) legacyDeactivation() bool {
-	return p.deactivatesProjection() && p.original.ManagedPatchUser == ""
+	return p.deactivationRequiresWithdrawal() && p.original.deactivationUser() == ""
 }
