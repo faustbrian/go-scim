@@ -219,6 +219,22 @@ func TestServiceProviderCapabilitiesWithGroupBulkValidatesSelectionAndPolicy(t *
 	}
 }
 
+func TestCombinedAdmittedServiceProviderConfigRejectsBulkAboveNativeBodyLimit(t *testing.T) {
+	f := newAdmittedDiscoveryFixture(t)
+	f.config.Limits.BodyBytes = 16 << 10
+	f.reset(t)
+	policy := scim.BulkPolicy{MaxOperations: 4, MaxPayloadBytes: 32 << 10, MaxOperationBytes: 4 << 10}
+	profile, err := scim.NewServiceProviderCapabilitiesWithGroupBulk(policy, scim.Bulk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.service.ExecuteAdmittedServiceProviderConfig(context.Background(), combinedRequest(scim.Request{Operation: scim.ServiceProviderConfig}), profile, func(context.Context) *scim.Error {
+		t.Error("an invalid discovery selection reached protocol admission")
+		return nil
+	})
+	assertProtocolError(t, out, err, 400, "invalidValue")
+}
+
 func TestCombinedAdmittedServiceProviderConfigRejectsBeforeAdmission(t *testing.T) {
 	profile, err := scim.NewServiceProviderCapabilities(scim.UserList)
 	if err != nil {

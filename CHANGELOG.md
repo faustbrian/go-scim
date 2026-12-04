@@ -6,6 +6,8 @@
   ServiceProviderConfig, using the mounted executor's validated limits.
   Preserve selected resource capabilities and default no-Bulk discovery;
   this does not enable routes or User/mixed-resource Bulk.
+- Reject a Group-only Bulk discovery profile that exceeds the native request
+  body limit, before admission or capability disclosure.
 
 - Represent a retired connection whose provisioning mappings were removed as
   a distinct administrative projection. Ordinary connection records still

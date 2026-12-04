@@ -123,6 +123,9 @@ func (s *CombinedService) ExecuteAdmittedServiceProviderConfig(ctx context.Conte
 	if !profile.selected || profile.rootSearch && s.users.service.rootSearchUnavailable {
 		return Response{}, failure(400, "invalidValue")
 	}
+	if profile.GroupBulkPolicy().MaxPayloadBytes > s.users.service.config.Limits.BodyBytes {
+		return Response{}, failure(400, "invalidValue")
+	}
 	selected := *s.users.service
 	selected.providerCapabilities = profile
 	return selected.executeWithUsersAdmission(ctx, request, guardUsersWriteAdmission(admit))
