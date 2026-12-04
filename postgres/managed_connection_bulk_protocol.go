@@ -61,7 +61,7 @@ type ManagedBulkPolicy struct {
 // requests that use only the previously selected operations. User PUT, PATCH
 // and cycles involving Users are not selected. No HTTP or discovery is mounted.
 func (s *ManagedConnectionService) ExecuteManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
-	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, false, admit)
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, ManagedBulkUserMutations{}, admit)
 }
 
 // ExecuteManagedBulkWithUserReplaceProtocol additionally selects acyclic User
@@ -72,10 +72,31 @@ func (s *ManagedConnectionService) ExecuteManagedBulkProtocol(ctx context.Contex
 // successor without renewing admission. POST and DELETE retain their options;
 // User PATCH and cycles remain unsupported. No HTTP or discovery is mounted.
 func (s *ManagedConnectionService) ExecuteManagedBulkWithUserReplaceProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
-	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, true, admit)
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, ManagedBulkUserMutations{Replace: true}, admit)
 }
 
-func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, userReplace bool, admit scim.ProtocolAdmission) ([]byte, error) {
+// ManagedBulkUserMutations independently selects acyclic conditional User PUT
+// and PATCH. Neither selection enables POST or DELETE; those remain controlled
+// by ManagedBulkPolicy. Keep the same applicable selections on every executor
+// and retry. The zero value selects neither mutation.
+type ManagedBulkUserMutations struct {
+	Replace bool
+	Patch   bool
+}
+
+// ExecuteManagedBulkWithUserMutationsProtocol selects the requested native User
+// mutations alongside the operations in policy. PATCH carries its complete
+// canonical intent and strong original version into the admitted child Work.
+// An advancing deactivation retires only its exact source; already-inactive
+// projections retain standalone PATCH semantics. Install the optional
+// Organization PATCH successor expansion after DELETE and Replace before
+// selecting PATCH. Recovery uses only committed successors within the original
+// admission deadline. Cycles involving Users, HTTP and discovery are not enabled.
+func (s *ManagedConnectionService) ExecuteManagedBulkWithUserMutationsProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, users ManagedBulkUserMutations, admit scim.ProtocolAdmission) ([]byte, error) {
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, users, admit)
+}
+
+func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, users ManagedBulkUserMutations, admit scim.ProtocolAdmission) ([]byte, error) {
 	if s == nil || ctx == nil || s.writer == nil || admit == nil {
 		return nil, scim.NewError(503, "")
 	}
@@ -98,6 +119,6 @@ func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Contex
 		return nil, scim.NewError(503, "")
 	}
 	graph.managedUserCreate, graph.managedUserDelete = policy.UserCreate, policy.UserDelete
-	graph.managedUserReplace = userReplace
+	graph.managedUserReplace, graph.managedUserPatch = users.Replace, users.Patch
 	return (&BulkService{graph: graph}).ExecuteBulkProtocol(ctx, request, admit)
 }

@@ -43,15 +43,19 @@ func (b *protocolBridge) Prepare(ctx context.Context, intent scim.WriteIntent) (
 		}
 		p.bulkChild = i.bulkChild
 		p.original = i.bulkChild.original
-		if p.bulkChild.managedReplace {
-			if p.bulkChild.replaceParent == nil {
+		if p.bulkChild.managedReplace || p.bulkChild.managedPatch {
+			if p.bulkChild.mutationParent == nil {
 				return scim.PreparedWrite{}, identity.UnavailableError{}
 			}
-			p.inactive, err = managedReplaceRequestsInactive(intent.CanonicalRequest)
+			inactive := managedReplaceRequestsInactive
+			if p.bulkChild.managedPatch {
+				inactive = managedPatchRequestsInactive
+			}
+			p.inactive, err = inactive(intent.CanonicalRequest)
 			if err != nil {
 				return scim.PreparedWrite{}, err
 			}
-			p.original, err = p.prepareBulkMutationOriginal(ctx, *p.bulkChild.replaceParent)
+			p.original, err = p.prepareBulkMutationOriginal(ctx, *p.bulkChild.mutationParent)
 			if err != nil {
 				return scim.PreparedWrite{}, err
 			}

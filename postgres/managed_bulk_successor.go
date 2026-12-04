@@ -44,7 +44,7 @@ func (p *nativePhase) restoreManagedBulkExecution(ctx context.Context, rows []bu
 				return err
 			}
 			if phase.original.ManagedWithdrawal == nil {
-				continue // Ordinary successful Replace has no organization effect.
+				continue // Ordinary successful PUT/PATCH has no organization effect.
 			}
 			proof, err := phase.committedManagedBulkWithdrawal(ctx)
 			if err != nil {
@@ -75,7 +75,13 @@ func (p *nativePhase) readManagedBulkMutationPhase(ctx context.Context, child *b
 		Operation: child.original.Operation, Scope: p.admission.connection.Scope, ResourceID: child.original.ID, IfMatch: child.ifMatch,
 	}}
 	input, ok, err := phase.readBulkMutationOriginal(ctx, p.original)
-	if err != nil || !ok || input.ManagedWithdrawal == nil && (child.managedDelete || phase.inactive) {
+	if err != nil || !ok {
+		return nil, identity.UnavailableError{}
+	}
+	// PATCH does not withdraw an already-inactive projection, even when other
+	// attributes advance. Replace retains its full desired-state semantics.
+	requiresWithdrawal := child.managedDelete || phase.inactive && (child.managedReplace || !inactiveProjection(input.Current))
+	if input.ManagedWithdrawal == nil && requiresWithdrawal {
 		return nil, identity.UnavailableError{}
 	}
 	phase.original = input
@@ -103,6 +109,9 @@ func (p *nativePhase) committedManagedBulkWithdrawal(ctx context.Context) (organ
 	source := p.managedSource(p.original.ID, user)
 	if p.bulkChild.managedReplace {
 		return organizationpg.NewManagedSCIMDirectoryCommittedReplaceChild(source, receipt)
+	}
+	if p.bulkChild.managedPatch {
+		return organizationpg.NewManagedSCIMDirectoryCommittedPatchChild(source, receipt)
 	}
 	return organizationpg.NewManagedSCIMDirectoryCommittedChild(source, receipt)
 }

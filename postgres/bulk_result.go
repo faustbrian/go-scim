@@ -94,7 +94,7 @@ func (s *GroupBulkService) writeBulkResult(ctx context.Context, prepared prepare
 			}
 			authorized[key] = struct{}{}
 		}
-		managedMutation := p.bulk.managedUserDelete && op == scim.UserDelete || p.bulk.managedUserReplace && op == scim.UserReplace
+		managedMutation := p.bulk.managedUserDelete && op == scim.UserDelete || p.bulk.managedUserReplace && op == scim.UserReplace || p.bulk.managedUserPatch && op == scim.UserPatch
 		if managedMutation && result.Status == scim.BulkChildSucceeded {
 			child := p.bulk.childExecution(p.original, rows[ordinal], p.bulk.children[ordinal], targets, op, target, 0)
 			if err := p.checkManagedBulkMutationDisclosure(ctx, child, result); err != nil {

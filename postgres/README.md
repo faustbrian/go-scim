@@ -783,6 +783,28 @@ version; it does not renew the original credential or deadline. User PATCH
 and cycles remain unselected. Graphs without User PUT keep their old retry
 identities even when this option is enabled.
 
+Use `ManagedConnectionService.ExecuteManagedBulkWithUserMutationsProtocol`
+with `ManagedBulkUserMutations{Patch: true}` to independently select acyclic
+conditional User PATCH. Set `Replace: true` in that selection only when PUT is
+also wanted; `ManagedBulkPolicy.UserCreate` and `UserDelete` stay independent.
+The older methods do not select PATCH. Before enabling it, install Organization
+`ManagedSCIMMembershipPatchSuccessorMigrationSource` after the DELETE and Replace
+successor histories. Keep those schemas and the applicable selections available
+on every executor for original retries. This native selection mounts no HTTP
+route or discovery and does not permit cycles containing Users.
+
+PATCH freezes the root protocol's complete canonical intent, original strong
+child version and source-bound withdrawal in the existing admitted child
+preparation and Work. An advancing deactivation retires only that exact source;
+another source or local membership remains. An already-inactive projection keeps
+standalone PATCH semantics and does not retire a source even if other fields
+change. Ordinary, unchanged and stale PATCH do not create withdrawal successors.
+After interruption, only authenticated committed PATCH effects can advance the
+original organization version for the next child; credentials, timestamps and
+deadlines do not renew. No standalone/headerless PATCH key is created by Bulk.
+Enabling PATCH preserves the exact request identity of graphs without PATCH,
+including prior Group, User POST, PUT and DELETE requests.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

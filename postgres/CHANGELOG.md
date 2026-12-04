@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Independently opt into acyclic managed User PATCH in native Bulk with a typed
+  PATCH/PUT selection. Complete canonical PATCH intent, strong child version,
+  source withdrawal and checkpoint retain their original admitted Work; restart
+  follows only the authenticated committed Organization successor. Preserve
+  already-inactive PATCH semantics, independent membership, original deadlines,
+  prior request identities and the existing operation selections.
+
 - Opt into acyclic managed User PUT in Bulk. Explicit inactive replacements
   retire the exact directory membership source in the child Work and retain
   the committed organization successor for ordered restart. Prior Bulk

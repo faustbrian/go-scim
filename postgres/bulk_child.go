@@ -21,17 +21,18 @@ type bulkChildExecution struct {
 	retainTypedValidation  bool
 	managedDelete          bool
 	managedReplace         bool
+	managedPatch           bool
 	managedSuccessorGraph  bool
-	replaceParent          *originalInput
+	mutationParent         *originalInput
 	plannerDenial          kernel.FeatureFailureCode
 }
 
 func (p *bulkChildExecution) selectsManagedSuccessor() bool {
-	return p.managedDelete || p.managedReplace
+	return p.managedDelete || p.managedReplace || p.managedPatch
 }
 
 func (p *bulkChildExecution) hasManagedWithdrawal() bool {
-	return p.managedDelete || p.managedReplace && p.original.ManagedWithdrawal != nil
+	return p.managedDelete || (p.managedReplace || p.managedPatch) && p.original.ManagedWithdrawal != nil
 }
 
 const bulkInvalidChild scim.Operation = "identity.scim.bulk-child-invalid"
@@ -226,10 +227,10 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if operation != scim.GroupCreate && (resolved.Target.ResourceID != target || scim.Version(resolved.Version) != phase.ifMatch) {
 		return result, identity.UnavailableError{}
 	}
-	if phase.managedReplace {
-		// Only Store.Prepare has the root's fully normalized User replacement.
+	if phase.managedReplace || phase.managedPatch {
+		// Only Store.Prepare has the root's complete normalized User mutation.
 		// Keep the admitted parent for the same per-child preparation and AAD.
-		phase.replaceParent = &parent.original
+		phase.mutationParent = &parent.original
 	} else if nativeMutation(operation) && phase.ifMatch != "" {
 		preparer := nativePhase{service: s.native, bulkChild: phase, intent: scim.WriteIntent{
 			Operation: operation, Scope: parent.admission.connection.Scope, ResourceID: target, IfMatch: phase.ifMatch,
@@ -495,6 +496,7 @@ func (p *bulkAdmissionPhase) childExecution(parent originalInput, row bulkChildR
 		phase.plannerDenial = plannerDenial
 		phase.managedDelete = p.managedUserDelete && op == scim.UserDelete
 		phase.managedReplace = p.managedUserReplace && op == scim.UserReplace
+		phase.managedPatch = p.managedUserPatch && op == scim.UserPatch
 	}
 	phase.retainTypedValidation = p.retainTypedValidation
 	phase.managedSuccessorGraph = p.managedSuccessorGraph()

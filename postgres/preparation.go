@@ -241,7 +241,7 @@ func (p *nativePhase) validOriginalWithdrawal(input originalInput) bool {
 		return false
 	}
 	user := input.deactivationUser()
-	if p.bulkChild != nil && p.bulkChild.managedReplace && input.Current != nil && p.inactive != (user != "") {
+	if p.bulkChild != nil && (p.bulkChild.managedReplace || p.bulkChild.managedPatch) && input.Current != nil && p.inactive != (user != "") {
 		return false
 	}
 	if user == "" {
@@ -395,7 +395,8 @@ func (p *nativePhase) resolveOriginal(ctx context.Context, key string, canonical
 }
 
 func (p *nativePhase) managedUserPatch() bool {
-	return p.service.managed != nil && !p.bootstrap && p.bulkChild == nil && p.intent.Operation == scim.UserPatch
+	return p.service.managed != nil && !p.bootstrap && p.intent.Operation == scim.UserPatch &&
+		(p.bulkChild == nil || p.bulkChild.managedPatch)
 }
 
 // The input is already bounded and canonicalized by the protocol owner. The

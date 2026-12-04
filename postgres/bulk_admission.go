@@ -27,6 +27,7 @@ type GroupBulkService struct {
 	managedUserCreate     bool
 	managedUserDelete     bool
 	managedUserReplace    bool
+	managedUserPatch      bool
 	retainTypedValidation bool
 }
 
@@ -199,7 +200,7 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	if ordinal != nil && (*ordinal < 0 || *ordinal >= len(children)) {
 		return preparedBulkGraph{}, scim.NewError(400, "invalidValue")
 	}
-	var managedUserCreate, managedUserDelete, managedUserReplace bool
+	var managedUserCreate, managedUserDelete, managedUserReplace, managedUserPatch bool
 	for _, child := range children {
 		if child.Target.ResourceType != "User" || s.allowUsers {
 			continue
@@ -211,6 +212,8 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 			managedUserDelete = true
 		case s.managedUserReplace && child.Method == "PUT":
 			managedUserReplace = true
+		case s.managedUserPatch && child.Method == "PATCH":
+			managedUserPatch = true
 		default:
 			return preparedBulkGraph{}, scim.NewError(501, "")
 		}
@@ -238,10 +241,14 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	if managedUserReplace {
 		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-replace-v1\x00"), profile[:]...))
 	}
+	if managedUserPatch {
+		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-patch-v1\x00"), profile[:]...))
+	}
 	p := &nativePhase{service: s.native, admission: *i, bulk: &bulkAdmissionPhase{
 		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: profile,
 		managedUserDelete:     managedUserDelete,
 		managedUserReplace:    managedUserReplace,
+		managedUserPatch:      managedUserPatch,
 		retainTypedValidation: s.retainTypedValidation,
 	}}
 	return preparedBulkGraph{phase: p, plan: plan, response: response}, nil
