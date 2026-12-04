@@ -30,7 +30,7 @@ type ManagedGroupBulkPolicy struct {
 // An interrupted request may already have committed children; retry with the
 // original body and key. A retired bearer cannot read a terminal result.
 func (s *ManagedConnectionService) ExecuteManagedGroupBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
-	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, managedBulkGroups, admit)
+	return s.ExecuteManagedBulkProtocol(ctx, tenant, request, ManagedBulkPolicy{Group: policy}, admit)
 }
 
 // ExecuteManagedGroupAndUserDeleteBulkProtocol selects managed Groups and
@@ -40,17 +40,27 @@ func (s *ManagedConnectionService) ExecuteManagedGroupBulkProtocol(ctx context.C
 // The configured original policy and Organization successor schema must remain
 // available for retries. The method does not enable HTTP or discovery.
 func (s *ManagedConnectionService) ExecuteManagedGroupAndUserDeleteBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
-	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, managedBulkGroupsAndUserDelete, admit)
+	return s.ExecuteManagedBulkProtocol(ctx, tenant, request, ManagedBulkPolicy{Group: policy, UserDelete: true}, admit)
 }
 
-type managedBulkSelection uint8
+// ManagedBulkPolicy enables only the selected acyclic User operations as well
+// as Group operations. Group supplies the bounds for the entire request. User
+// POST creates the identity and SCIM projection but grants no organization
+// membership. User DELETE requires the Organization successor history. Keep
+// the applicable operation and limit policy available for original retries.
+type ManagedBulkPolicy struct {
+	Group      ManagedGroupBulkPolicy
+	UserCreate bool
+	UserDelete bool
+}
 
-const (
-	managedBulkGroups managedBulkSelection = iota
-	managedBulkGroupsAndUserDelete
-)
-
-func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, selection managedBulkSelection, admit scim.ProtocolAdmission) ([]byte, error) {
+// ExecuteManagedBulkProtocol runs the explicitly selected native managed Bulk
+// operations for the issued bearer and trusted tenant. The same borrowed
+// admission gate and durable retry behavior as ExecuteManagedGroupBulkProtocol
+// apply. Adding an operation does not change the identity of already admitted
+// requests that use only the previously selected operations. User PUT, PATCH
+// and cycles involving Users are not selected. No HTTP or discovery is mounted.
+func (s *ManagedConnectionService) ExecuteManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
 	if s == nil || ctx == nil || s.writer == nil || admit == nil {
 		return nil, scim.NewError(503, "")
 	}
@@ -64,14 +74,14 @@ func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Contex
 		}
 		return nil, scim.NewError(503, "")
 	}
-	groups, err := NewGroupsService(native, policy.MaximumMembers)
+	groups, err := NewGroupsService(native, policy.Group.MaximumMembers)
 	if err != nil {
 		return nil, scim.NewError(503, "")
 	}
-	graph, err := NewGroupBulkService(groups, policy.Request, policy.Response)
+	graph, err := NewGroupBulkService(groups, policy.Group.Request, policy.Group.Response)
 	if err != nil {
 		return nil, scim.NewError(503, "")
 	}
-	graph.managedUserDelete = selection == managedBulkGroupsAndUserDelete
+	graph.managedUserCreate, graph.managedUserDelete = policy.UserCreate, policy.UserDelete
 	return (&BulkService{graph: graph}).ExecuteBulkProtocol(ctx, request, admit)
 }

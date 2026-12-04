@@ -752,6 +752,16 @@ feature-recovery policy must allow reading each exact committed User child;
 this lookup never supplies new mutation authority. Terminal responses still
 require a current issued bearer and per-operation authorization.
 
+Use `ManagedConnectionService.ExecuteManagedBulkProtocol` and
+`ManagedBulkPolicy{Group: groupPolicy, UserCreate: true}` to select acyclic
+User POST alongside Groups. `UserDelete` is independent and requires the
+successor histories above. The existing managed field mappings apply to User
+POST, and Group members may forward-reference its allocation. The identity,
+projection, audit, outbox and checkpoint share the original child Work; no
+organization membership or verified identifier is inferred. PUT, PATCH and
+cycles involving Users remain unselected. Enabling POST does not change the
+exact retry identity of older Group and managed DELETE requests.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

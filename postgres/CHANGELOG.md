@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select managed acyclic User POST and DELETE independently alongside Groups.
+  User POST uses the existing managed identity and projection owners and does
+  not grant organization membership. Group-only and DELETE-only exact retries
+  keep their original identities when User POST is enabled.
+
 - Opt into managed Bulk Groups and acyclic User DELETE with an issued bearer.
   The User tombstone and exact directory-source withdrawal share the original
   checkpoint transaction. A restarted graph follows only its committed
