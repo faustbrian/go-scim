@@ -30,6 +30,27 @@ type ManagedGroupBulkPolicy struct {
 // An interrupted request may already have committed children; retry with the
 // original body and key. A retired bearer cannot read a terminal result.
 func (s *ManagedConnectionService) ExecuteManagedGroupBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, managedBulkGroups, admit)
+}
+
+// ExecuteManagedGroupAndUserDeleteBulkProtocol selects managed Groups and
+// acyclic User DELETE through the same admission and durable Bulk executor.
+// For each User DELETE, SCIM tombstone, directory-source withdrawal and the
+// child checkpoint share the original Work. Other User writes are unselected.
+// The configured original policy and Organization successor schema must remain
+// available for retries. The method does not enable HTTP or discovery.
+func (s *ManagedConnectionService) ExecuteManagedGroupAndUserDeleteBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, admit scim.ProtocolAdmission) ([]byte, error) {
+	return s.executeManagedBulkProtocol(ctx, tenant, request, policy, managedBulkGroupsAndUserDelete, admit)
+}
+
+type managedBulkSelection uint8
+
+const (
+	managedBulkGroups managedBulkSelection = iota
+	managedBulkGroupsAndUserDelete
+)
+
+func (s *ManagedConnectionService) executeManagedBulkProtocol(ctx context.Context, tenant identity.TenantID, request scim.BulkRequest, policy ManagedGroupBulkPolicy, selection managedBulkSelection, admit scim.ProtocolAdmission) ([]byte, error) {
 	if s == nil || ctx == nil || s.writer == nil || admit == nil {
 		return nil, scim.NewError(503, "")
 	}
@@ -47,11 +68,10 @@ func (s *ManagedConnectionService) ExecuteManagedGroupBulkProtocol(ctx context.C
 	if err != nil {
 		return nil, scim.NewError(503, "")
 	}
-	// Mixed Bulk does not apply the managed User withdrawal path. Leave User
-	// children disabled at the existing Group planner, before durable admission.
 	graph, err := NewGroupBulkService(groups, policy.Request, policy.Response)
 	if err != nil {
 		return nil, scim.NewError(503, "")
 	}
+	graph.managedUserDelete = selection == managedBulkGroupsAndUserDelete
 	return (&BulkService{graph: graph}).ExecuteBulkProtocol(ctx, request, admit)
 }

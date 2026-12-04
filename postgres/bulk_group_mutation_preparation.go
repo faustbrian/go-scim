@@ -21,18 +21,17 @@ WHERE parent.parent_id=child.parent_id AND child.parent_id=$1 AND child.ordinal=
 // The existing command journal still owns execution. In particular, an
 // acknowledged preparation gives no new lease or authorization to mutate.
 func (p *nativePhase) prepareBulkMutationOriginal(ctx context.Context, parent originalInput) (originalInput, error) {
-	admission, err := p.service.restoreAdmission(parent.Admission, parent.At)
+	expected := parent.Admission
+	if p.bulkChild.managedDeleteGraph {
+		expected.OrganizationVersion = p.bulkChild.original.Admission.OrganizationVersion
+	}
+	admission, err := p.service.restoreAdmission(expected, parent.At)
 	if err != nil || !liveConnection(ctx, admission.connection) {
 		return originalInput{}, identity.ForbiddenError{}
 	}
-	args := p.bulkChild.args()
-	var retained []byte
-	if err := p.service.pool.Raw().QueryRow(ctx, readBulkMutationInput, args...).Scan(&retained); err != nil {
-		return originalInput{}, identity.UnavailableError{}
-	}
-	if retained != nil {
-		defer clear(retained)
-		return p.openBulkMutationInput(ctx, retained, parent)
+	retained, found, err := p.readBulkMutationOriginal(ctx, parent)
+	if err != nil || found {
+		return checkedBulkMutationOriginal(retained, expected, err)
 	}
 	// A projection read may copy the original admission but must never replace it
 	// with a newer observation from the current retry.
@@ -54,7 +53,7 @@ func (p *nativePhase) prepareBulkMutationOriginal(ctx context.Context, parent or
 	if err := p.service.recheckRead(ctx, &admission); err != nil {
 		return originalInput{}, err
 	}
-	result, err := p.service.pool.Raw().Exec(ctx, retainBulkMutationInput, append(args, candidate, parent.Admission.ValidUntil)...)
+	result, err := p.service.pool.Raw().Exec(ctx, retainBulkMutationInput, append(p.bulkChild.args(), candidate, parent.Admission.ValidUntil)...)
 	if err != nil {
 		// An uncertain acknowledgement cannot select a second input on retry.
 		return originalInput{}, identity.UnavailableError{}
@@ -62,9 +61,35 @@ func (p *nativePhase) prepareBulkMutationOriginal(ctx context.Context, parent or
 	if result.RowsAffected() == 1 {
 		return input, nil
 	}
-	if result.RowsAffected() != 0 || p.service.pool.Raw().QueryRow(ctx, readBulkMutationInput, args...).Scan(&retained) != nil || retained == nil {
+	if result.RowsAffected() != 0 {
 		return originalInput{}, identity.UnavailableError{}
 	}
+	retained, found, err = p.readBulkMutationOriginal(ctx, parent)
+	if err != nil || !found {
+		return originalInput{}, identity.UnavailableError{}
+	}
+	return checkedBulkMutationOriginal(retained, expected, nil)
+}
+
+func (p *nativePhase) readBulkMutationOriginal(ctx context.Context, parent originalInput) (originalInput, bool, error) {
+	var retained []byte
+	if err := p.service.pool.Raw().QueryRow(ctx, readBulkMutationInput, p.bulkChild.args()...).Scan(&retained); err != nil {
+		return originalInput{}, false, identity.UnavailableError{}
+	}
+	if retained == nil {
+		return originalInput{}, false, nil
+	}
 	defer clear(retained)
-	return p.openBulkMutationInput(ctx, retained, parent)
+	input, err := p.openBulkMutationInput(ctx, retained, parent)
+	return input, err == nil, err
+}
+
+func checkedBulkMutationOriginal(input originalInput, expected admissionSnapshot, err error) (originalInput, error) {
+	if err != nil {
+		return originalInput{}, err
+	}
+	if input.Admission != expected {
+		return originalInput{}, identity.ForbiddenError{}
+	}
+	return input, nil
 }

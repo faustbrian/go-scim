@@ -24,6 +24,7 @@ type GroupBulkService struct {
 	response              scim.BulkResponsePolicy
 	profile               [32]byte
 	allowUsers            bool
+	managedUserDelete     bool
 	retainTypedValidation bool
 }
 
@@ -196,10 +197,15 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	if ordinal != nil && (*ordinal < 0 || *ordinal >= len(children)) {
 		return preparedBulkGraph{}, scim.NewError(400, "invalidValue")
 	}
+	var managedUserDelete bool
 	for _, child := range children {
-		if child.Target.ResourceType == "User" && !s.allowUsers {
+		if child.Target.ResourceType != "User" || s.allowUsers {
+			continue
+		}
+		if !s.managedUserDelete || child.Method != "DELETE" {
 			return preparedBulkGraph{}, scim.NewError(501, "")
 		}
+		managedUserDelete = true
 	}
 	for _, component := range components {
 		if !component.Cyclic {
@@ -211,8 +217,16 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 			}
 		}
 	}
+	profile := s.profile
+	if managedUserDelete {
+		// Group-only graphs keep their original retry identity when the deployment
+		// adds this profile. A graph containing managed User DELETE freezes its
+		// different child execution semantics in the existing parent custody.
+		profile = sha256.Sum256(append([]byte("scim-native-bulk-managed-user-delete-v1\x00"), s.profile[:]...))
+	}
 	p := &nativePhase{service: s.native, admission: *i, bulk: &bulkAdmissionPhase{
-		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: s.profile,
+		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: profile,
+		managedUserDelete:     managedUserDelete,
 		retainTypedValidation: s.retainTypedValidation,
 	}}
 	return preparedBulkGraph{phase: p, plan: plan, response: response}, nil

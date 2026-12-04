@@ -67,6 +67,11 @@ func (s *BulkService) executeBulk(ctx context.Context, request BulkAdmissionRequ
 	if len(checkpoints) != len(rows) {
 		return nil, scim.NewError(503, "")
 	}
+	if parent.bulk.managedUserDelete {
+		if err := parent.restoreManagedBulkExecution(ctx, rows, checkpoints); err != nil {
+			return nil, err
+		}
+	}
 	for _, component := range parent.bulk.components {
 		if err := ctx.Err(); err != nil {
 			return nil, err

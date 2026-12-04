@@ -137,7 +137,17 @@ func (p *nativePhase) validateBulkMutationInput(input originalInput, parent orig
 	if input.Command != identity.CommandID(p.bulkChild.row.Command) || input.Profile != p.service.profile || !bulkMutationInputTime(input.At) || input.At.Before(parent.At) || input.At.After(parent.Admission.ValidUntil) {
 		return identity.UnavailableError{}
 	}
-	originalAdmission, err := input.Admission.commitment()
+	admission := input.Admission
+	if p.bulkChild.managedDeleteGraph {
+		if admission.OrganizationVersion < parent.Admission.OrganizationVersion {
+			return identity.UnavailableError{}
+		}
+		// Organization can prove version-only self-advances. The frame still
+		// authenticates the immutable parent, and every other admission fact
+		// must be identical. A retained input alone is not succession proof.
+		admission.OrganizationVersion = parent.Admission.OrganizationVersion
+	}
+	originalAdmission, err := admission.commitment()
 	if err != nil {
 		return identity.UnavailableError{}
 	}
@@ -146,6 +156,9 @@ func (p *nativePhase) validateBulkMutationInput(input originalInput, parent orig
 		return identity.UnavailableError{}
 	}
 	if _, err := p.service.restoreAdmission(input.Admission, input.At); err != nil {
+		return identity.UnavailableError{}
+	}
+	if !p.validOriginalWithdrawal(input) {
 		return identity.UnavailableError{}
 	}
 	validate := p.validateGroupOriginal

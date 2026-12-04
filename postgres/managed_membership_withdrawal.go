@@ -40,7 +40,10 @@ type managedWithdrawalEffect struct {
 }
 
 func (p *nativePhase) managedDelete() bool {
-	return p.service != nil && p.service.managed != nil && !p.bootstrap && p.bulk == nil && p.bulkChild == nil && p.intent.Operation == scim.UserDelete
+	if p.service == nil || p.service.managed == nil || p.bootstrap || p.bulk != nil || p.intent.Operation != scim.UserDelete {
+		return false
+	}
+	return p.bulkChild == nil || p.bulkChild.managedDelete
 }
 
 func (p *nativePhase) managedWithdrawalProfile() bool {
@@ -151,6 +154,11 @@ func (p *nativePhase) applyManagedWithdrawal(ctx context.Context, w kernel.Work,
 		return err
 	}
 	p.withdrawal = &managedWithdrawalEffect{update: work.update, effect: effect}
+	if p.bulkChild != nil && p.bulkChild.managedDelete {
+		// The Organization owner authenticates the exact committed predecessor
+		// on recovery. A Bulk 204 alone does not identify a membership effect.
+		return p.service.organizations.RecordDirectoryMembershipSuccessor(ctx, w, p, command, effect)
+	}
 	return nil
 }
 

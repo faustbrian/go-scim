@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into managed Bulk Groups and acyclic User DELETE with an issued bearer.
+  The User tombstone and exact directory-source withdrawal share the original
+  checkpoint transaction. A restarted graph follows only its committed
+  Organization version succession within the original admission deadline.
+
 - Allow a separately authorized administrator to dispose the encrypted
   preparation of one exact terminal managed User PATCH after verified
   connection retirement. Keep the original correlation and effects.

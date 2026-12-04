@@ -736,6 +736,22 @@ the original result; a retired bearer cannot recover it. User children are
 rejected before durable admission. The method does not enable HTTP or discovery,
 and ordinary managed routes are unchanged.
 
+Select `ManagedConnectionService.ExecuteManagedGroupAndUserDeleteBulkProtocol`
+when the managed executor may also process acyclic User DELETE. Install the
+Organization directory membership, membership successor, team role successor,
+and `ManagedSCIMMembershipSuccessorMigrationSource` histories before enabling
+this profile. Keep the existing Group-only method to reject every User child.
+User create, replace, PATCH and cycles involving a User remain unselected.
+
+A managed User child withdraws only its exact directory source; SCIM tombstone,
+protected effects and the Bulk checkpoint commit with that withdrawal. Local
+and other-source authority keep their own lifecycle. A retry of an incomplete
+graph can continue after earlier withdrawals only through the durable committed
+prefix and within the original admission deadline. The coordinator's current
+feature-recovery policy must allow reading each exact committed User child;
+this lookup never supplies new mutation authority. Terminal responses still
+require a current issued bearer and per-operation authorization.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

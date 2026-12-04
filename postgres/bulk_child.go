@@ -19,6 +19,8 @@ type bulkChildExecution struct {
 	structuralAuthority    bulkChildAuthority
 	resourceFreeDependency bool
 	retainTypedValidation  bool
+	managedDelete          bool
+	managedDeleteGraph     bool
 	plannerDenial          kernel.FeatureFailureCode
 }
 
@@ -147,7 +149,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 			return result, err
 		}
 	}
-	phase := parent.bulk.childExecution(parent.original, selected, child, targets, operation, target, plannerDenial)
+	phase := parent.bulk.childExecution(parent.bulkExecutionOriginal(), selected, child, targets, operation, target, plannerDenial)
 	structural := phase.original.Operation == bulkInvalidChild
 	checkpoint, ready, err := s.native.readBulkChild(ctx, phase)
 	if err != nil {
@@ -165,7 +167,11 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 		}
 	}
 	if checkpoint.Status == scim.BulkChildSucceeded || checkpoint.Status == scim.BulkChildFailed || checkpoint.Status == scim.BulkChildSkipped {
-		if err := s.native.checkBulkChildDisclosure(ctx, operation, checkpoint); err != nil {
+		if phase.managedDelete && checkpoint.Status == scim.BulkChildSucceeded {
+			if err := parent.checkManagedBulkDeleteDisclosure(ctx, phase); err != nil {
+				return result, err
+			}
+		} else if err := s.native.checkBulkChildDisclosure(ctx, operation, checkpoint); err != nil {
 			return result, err
 		}
 		if err := s.native.recheckRead(ctx, &parent.admission); err != nil {
@@ -174,7 +180,9 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 		return checkpoint, nil
 	}
 	if selected.Cyclic {
-		return s.executeGroupCreateCycle(ctx, request, parent, plan, rows, ordinal)
+		componentParent := *parent
+		componentParent.original = parent.bulkExecutionOriginal()
+		return s.executeGroupCreateCycle(ctx, request, &componentParent, plan, rows, ordinal)
 	}
 	if !ready {
 		checkpoint, ready, err = s.resolveBulkDependency(ctx, parent, phase)
@@ -320,11 +328,25 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if err != nil || checkpoint.Status != scim.BulkChildSucceeded || response.Status != checkpoint.Code || response.ETag != checkpoint.Version {
 		return result, identity.UnavailableError{}
 	}
-	if err := s.native.checkBulkChildDisclosure(ctx, operation, checkpoint); err != nil {
+	if phase.managedDelete {
+		if i.phase == nil || i.phase.bulkChild != phase || i.phase.withdrawal == nil {
+			return result, identity.UnavailableError{}
+		}
+		version, ok := i.phase.withdrawal.effect.ManagedSCIMOrganizationVersion()
+		before := i.organization.Version
+		if !ok || version < before || version-before > 1 {
+			return result, identity.UnavailableError{}
+		}
+		i.organization.Version = version
+	} else if err := s.native.checkBulkChildDisclosure(ctx, operation, checkpoint); err != nil {
 		return result, err
 	}
 	if err := s.native.recheckRead(ctx, &i); err != nil {
 		return result, err
+	}
+	if phase.managedDelete {
+		parent.admission.organization.Version = i.organization.Version
+		parent.bulk.executionOrganizationVersion = i.organization.Version
 	}
 	return checkpoint, nil
 }
@@ -457,8 +479,10 @@ func (p *bulkAdmissionPhase) childExecution(parent originalInput, row bulkChildR
 		}
 		phase = newBulkChildExecution(parent, row, op, target, ifMatch)
 		phase.plannerDenial = plannerDenial
+		phase.managedDelete = p.managedUserDelete && op == scim.UserDelete
 	}
 	phase.retainTypedValidation = p.retainTypedValidation
+	phase.managedDeleteGraph = p.managedUserDelete
 	return phase
 }
 
