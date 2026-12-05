@@ -20,7 +20,7 @@ require (
 	github.com/faustbrian/go-scim v0.0.0-20261130061111-5761e01ed273
 	github.com/faustbrian/go-secret-envelope/v2 v2.0.2
 	github.com/faustbrian/go-transactional-outbox/postgres/identity v0.0.0-20261126134407-a906b32ea083
-	github.com/faustbrian/go-transactional-outbox/v2 v2.1.1
+	github.com/faustbrian/go-transactional-outbox/v2 v2.1.2
 	github.com/jackc/pgx/v5 v5.13.0
 )
 
