@@ -58,6 +58,7 @@ func (w *managedConnectionWriter) provisionedVersionService(pool *database.Pool,
 		return nil, err
 	}
 	service.fenceSSOProviderDeletion = w.fenceSSOProviderDeletion
+	service.standalonePatchPreparationProvenance = w.standalonePatchPreparationProvenance
 	return service, nil
 }
 

@@ -143,12 +143,33 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 		return identity.UnavailableError{}
 	}
 	original := p.standalonePreparationDisposition.OriginalCommandID
-	binding, record, wire, err := w.ReadSCIMStandalonePatchPreparation(ctx, p, command, original, keys, p.actor.writer.config.Provisioning.ActorID)
+	preparationProfile := [32]byte(profile)
+	var binding kernel.RequestKeyPreparationBinding
+	var record string
+	var wire []byte
+	actor := p.actor.writer.config.Provisioning.ActorID
+	if p.actor.writer.standalonePatchPreparationProvenance {
+		scope := p.scope.Inventory.Connection
+		expected := kernel.SCIMStandalonePatchPreparationScope{
+			OrganizationID: identity.SubjectID(scope.OrganizationID),
+			ProviderID:     string(scope.ProviderID),
+			ConnectionID:   identity.SubjectID(scope.ProviderConnectionID),
+		}
+		var originalProfile [32]byte
+		binding, record, wire, originalProfile, err = w.ReadSCIMStandalonePatchPreparationWithProvenance(ctx, p, command, original, keys, actor, expected)
+		// The kernel's zero profile denotes an untouched legacy mapping. Keep
+		// its exact current-profile authentication; never guess a past profile.
+		if originalProfile != ([32]byte{}) {
+			preparationProfile = originalProfile
+		}
+	} else {
+		binding, record, wire, err = w.ReadSCIMStandalonePatchPreparation(ctx, p, command, original, keys, actor)
+	}
 	defer clear(wire)
 	if err != nil {
 		return err
 	}
-	if err := p.authenticateStandalonePreparation(ctx, binding, record, [32]byte(profile), wire); err != nil {
+	if err := p.authenticateStandalonePreparation(ctx, binding, record, preparationProfile, wire); err != nil {
 		return err
 	}
 	return w.EraseSCIMStandalonePatchPreparation(ctx, p, command, original)

@@ -9,8 +9,8 @@ require (
 	github.com/faustbrian/go-authentication/v3 v3.0.1-0.20261130081348-ffad6255d76c
 	github.com/faustbrian/go-authorization/v3 v3.1.0
 	github.com/faustbrian/go-clock v1.2.1
-	github.com/faustbrian/go-identity v0.0.0-20261204065715-af2fc185bde8
-	github.com/faustbrian/go-identity/postgres v0.0.0-20261204153827-b96ceb8a8919
+	github.com/faustbrian/go-identity v0.0.0-20261204223147-3e23f60d3308
+	github.com/faustbrian/go-identity/postgres v0.0.0-20261211212706-1009eed58378
 	github.com/faustbrian/go-identity/session v0.0.0-20261130084439-3630cca0d9e2
 	github.com/faustbrian/go-identity/session/postgres v0.0.0-20261130092459-aa8fd86bee9a
 	github.com/faustbrian/go-migrations/v3 v3.2.2

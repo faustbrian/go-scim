@@ -384,7 +384,19 @@ func (p *nativePhase) resolveOriginal(ctx context.Context, key string, canonical
 		if keyErr != nil {
 			return scim.NewError(400, "invalidValue")
 		}
-		binding, wire, err = coordinator.ResolvePreparedRequestKey(ctx, scope, idempotency, intent, caller, p.registration(), p)
+		if p.service.standalonePatchPreparationProvenance && p.bulk == nil && p.bulkChild == nil && p.managedUserPatch() {
+			provenance := kernel.SCIMStandalonePatchPreparationProvenance{
+				Scope: kernel.SCIMStandalonePatchPreparationScope{
+					OrganizationID: identity.SubjectID(c.Scope.OrganizationID),
+					ProviderID:     c.Scope.ProviderID,
+					ConnectionID:   identity.SubjectID(c.Scope.ConnectionID),
+				},
+				Profile: p.service.profile,
+			}
+			binding, wire, err = coordinator.ResolvePreparedSCIMStandalonePatch(ctx, scope, idempotency, intent, caller, p.registration(), p, provenance)
+		} else {
+			binding, wire, err = coordinator.ResolvePreparedRequestKey(ctx, scope, idempotency, intent, caller, p.registration(), p)
+		}
 	}
 	if err != nil {
 		return err

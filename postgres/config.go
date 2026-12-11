@@ -76,18 +76,19 @@ func (Config) MarshalJSON() ([]byte, error) { return nil, ErrInvalidConfiguratio
 // request map, worker or goroutine exists. Install all owner migrations before
 // InitializeConfiguredConnection; construction performs no IO or callbacks.
 type Service struct {
-	pool                     *database.Pool
-	config                   func() Config
-	profile                  [32]byte
-	directory                *kernel.Repository
-	domain                   *kernel.SCIMUserCreationDomain
-	updates                  *kernel.SCIMUserUpdateDomain
-	organizations            *organizationpg.Repository
-	authority                *authoritypg.AuthorityStore
-	crypto                   *envelope.Service
-	protocol                 *scim.UsersService
-	managed                  *managedProvisioning
-	fenceSSOProviderDeletion bool
+	pool                                 *database.Pool
+	config                               func() Config
+	profile                              [32]byte
+	directory                            *kernel.Repository
+	domain                               *kernel.SCIMUserCreationDomain
+	updates                              *kernel.SCIMUserUpdateDomain
+	organizations                        *organizationpg.Repository
+	authority                            *authoritypg.AuthorityStore
+	crypto                               *envelope.Service
+	protocol                             *scim.UsersService
+	managed                              *managedProvisioning
+	fenceSSOProviderDeletion             bool
+	standalonePatchPreparationProvenance bool
 }
 
 // Format redacts all borrowed runtime and secret custody for every verb.

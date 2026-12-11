@@ -46,12 +46,13 @@ func (ManagedConnectionWriteConfig) MarshalJSON() ([]byte, error) {
 }
 
 type managedConnectionWriter struct {
-	config                   ManagedConnectionWriteConfig
-	crypto                   *envelope.Service
-	coordinator              kernel.CoordinatorConfig
-	keys                     kernel.RequestKeyConfig
-	directory                *kernel.Repository
-	fenceSSOProviderDeletion bool
+	config                               ManagedConnectionWriteConfig
+	crypto                               *envelope.Service
+	coordinator                          kernel.CoordinatorConfig
+	keys                                 kernel.RequestKeyConfig
+	directory                            *kernel.Repository
+	fenceSSOProviderDeletion             bool
+	standalonePatchPreparationProvenance bool
 }
 
 func (s *ManagedConnectionService) configureWriter(c ManagedConnectionWriteConfig) error {

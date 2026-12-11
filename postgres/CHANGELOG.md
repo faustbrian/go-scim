@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Opt into retaining standalone managed User PATCH preparation provenance
+  after installing the Identity PostgreSQL history. Authorized retirement
+  cleanup authenticates the original preparation after rotation, retaining
+  the exact command and unrelated custody. Unknown legacy profiles are not
+  inferred from new provenance.
+
 - Prepare native terminal connection-deletion custody without changing the
   original pending admission. Build two unique indexes concurrently, then
   validate both before permitting one terminal record. This migration adds
