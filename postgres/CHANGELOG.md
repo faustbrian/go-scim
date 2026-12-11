@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prepare native terminal connection-deletion custody without changing the
+  original pending admission. Build two unique indexes concurrently, then
+  validate both before permitting one terminal record. This migration adds
+  no settlement service or state change.
+
 - Independently opt into acyclic managed User PATCH in native Bulk with a typed
   PATCH/PUT selection. Complete canonical PATCH intent, strong child version,
   source withdrawal and checkpoint retain their original admitted Work; restart
