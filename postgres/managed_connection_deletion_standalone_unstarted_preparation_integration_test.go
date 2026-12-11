@@ -5,6 +5,8 @@ package scimpostgres
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -13,14 +15,34 @@ import (
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	scim "github.com/faustbrian/go-scim"
 )
 
 func TestManagedConnectionDeletionStandalonePreparationRetiresUnstartedNativePatchOnlyWhenSelected(t *testing.T) {
+	proveManagedConnectionUnstartedRetirement(t, false)
+}
+
+func TestManagedConnectionStandalonePreparationGuardPreservesNativeLifecycle(t *testing.T) {
+	proveManagedConnectionUnstartedRetirement(t, true)
+}
+
+func proveManagedConnectionUnstartedRetirement(t *testing.T, installGuard bool) {
+	t.Helper()
 	v := newManagedDeletionVerifierFixture(t)
 	installManagedStandalonePreparationProvenanceHistory(t, v)
 	installManagedUnstartedStandalonePreparationHistory(t, v)
+	if installGuard {
+		source := ManagedConnectionStandalonePreparationGuardMigrationSource{Version: 97}
+		steps, err := source.Load(v.f.ctx)
+		if err != nil || len(steps) != 1 {
+			t.Fatal("load the selected managed preparation admission guard", err)
+		}
+		if _, err := v.f.pool.Raw().Exec(v.f.ctx, steps[0].UpSQL()); err != nil {
+			t.Fatal("install the admission guard before selecting native preparation", err)
+		}
+	}
 	if _, err := v.base.WithUnstartedStandalonePatchPreparationRetirement(); err != ErrInvalidConfiguration {
 		t.Fatal("unstarted retirement did not require prior provenance selection", err)
 	}
@@ -46,7 +68,13 @@ func TestManagedConnectionDeletionStandalonePreparationRetiresUnstartedNativePat
 	target := retainManagedDeletionUnstartedStandalonePatch(t, v, targetConnection)
 	sibling := commitManagedDeletionStandalonePatch(t, v, siblingConnection, "unstarted-sibling")
 	assertManagedDeletionUnstartedStandalonePatch(t, v, target, targetConnection)
+	if installGuard {
+		assertManagedStandalonePreparationGuard(t, v, target.command, sibling.command, true)
+	}
 	retireManagedDeletionBulkPreparationScope(t, v, targetConnection)
+	if installGuard {
+		assertManagedStandalonePreparationGuard(t, v, target.command, sibling.command, false)
+	}
 	v.finishPrerequisites(t)
 	clearHold := v.recordHold(t, 0, ConnectionDeletionHoldClear, "standalone-unstarted-clear")
 	allowed := 0
@@ -135,6 +163,130 @@ func TestManagedConnectionDeletionStandalonePreparationRetiresUnstartedNativePat
 	assertRetired()
 	if snapshotManagedDeletionStandaloneDisposition(t, v, disposed.CommandID) != receipt {
 		t.Fatal("retired bearer denial or sibling replay changed the retirement receipt")
+	}
+}
+
+// Copy the native fixture's immutable storage shape inside a disposable
+// transaction. This helper never dispatches the copied PATCH.
+const guardFixtureCorrelationInsert = `INSERT INTO identity.request_key_mappings
+ (namespace,tenant_id,actor_id,actor_kind,method,route_id,key_digest,command_id,fingerprint,fingerprint_key_version,safe_fields,
+ request_preparation_identity,request_preparation_ciphertext,scim_preparation_organization_id,scim_preparation_provider_id,
+ scim_preparation_connection_id,scim_preparation_profile,scim_preparation_policy_version)
+ SELECT namespace,tenant_id,actor_id,actor_kind,method,route_id,COALESCE($2::bytea,key_digest),
+ COALESCE($3::bytea,command_id),fingerprint,fingerprint_key_version,safe_fields,request_preparation_identity,
+ request_preparation_ciphertext,scim_preparation_organization_id,scim_preparation_provider_id,scim_preparation_connection_id,
+ COALESCE($4::bytea,scim_preparation_profile),scim_preparation_policy_version
+ FROM identity.request_key_mappings WHERE command_id=$1
+ ON CONFLICT(namespace,tenant_id,actor_id,actor_kind,method,route_id,key_digest) DO NOTHING`
+
+// Verify the database boundary separately from the service's early admission.
+// All writes and test-role grants are rolled back.
+func assertManagedStandalonePreparationGuard(t *testing.T, v *managedDeletionVerifierFixture, original, sibling identity.CommandID, active bool) {
+	t.Helper()
+	const guard = "scim_managed_standalone_preparation_connection_guard"
+	type check struct {
+		name, code, constraint string
+		lockPrivilege, replay  bool
+		assertHeldLock         bool
+		profile                []byte
+		rows                   int64
+	}
+	checks := []check{
+		{name: "retired cannot retain new custody", lockPrivilege: true, code: "23514", constraint: guard},
+		{name: "retired exact key still deduplicates", lockPrivilege: true, replay: true},
+	}
+	if active {
+		stale := sha256.Sum256([]byte("fixture stale SCIM preparation profile"))
+		checks = []check{
+			{name: "active writer retains current profile under an exact lock", lockPrivilege: true, assertHeldLock: true, rows: 1},
+			{name: "active writer cannot retain stale profile", lockPrivilege: true, profile: stale[:], code: "23514", constraint: guard},
+			{name: "no row-lock privilege does not borrow migration authority", code: "42501"},
+		}
+	}
+	command, err := base64.RawURLEncoding.DecodeString(string(original))
+	if err != nil {
+		t.Fatal("encode original native preparation key", err)
+	}
+	siblingCommand, err := base64.RawURLEncoding.DecodeString(string(sibling))
+	if err != nil {
+		t.Fatal("encode sibling native preparation key", err)
+	}
+	for _, item := range checks {
+		t.Run(item.name, func(t *testing.T) {
+			tx, err := v.f.pool.Raw().Begin(v.f.ctx)
+			if err != nil {
+				t.Fatal("begin isolated guard check", err)
+			}
+			defer func() { _ = tx.Rollback(v.f.ctx) }()
+			if _, err := tx.Exec(v.f.ctx, `CREATE ROLE scim_guard_fixture_writer NOLOGIN;
+ GRANT USAGE ON SCHEMA identity,scim TO scim_guard_fixture_writer;
+ GRANT SELECT,INSERT ON identity.request_key_mappings TO scim_guard_fixture_writer;
+ GRANT SELECT ON scim.connections,scim.managed_connections TO scim_guard_fixture_writer;`); err != nil {
+				t.Fatal("prepare fixture-owned limited writer", err)
+			}
+			if item.lockPrivilege {
+				if _, err := tx.Exec(v.f.ctx, `GRANT UPDATE(configuration_digest) ON scim.connections TO scim_guard_fixture_writer`); err != nil {
+					t.Fatal("grant row-lock privilege on the isolated fixture", err)
+				}
+			}
+			if _, err := tx.Exec(v.f.ctx, `SET LOCAL ROLE scim_guard_fixture_writer`); err != nil {
+				t.Fatal("select fixture-owned writer", err)
+			}
+			var key, candidate []byte
+			if !item.replay {
+				digest := sha256.Sum256([]byte(item.name))
+				key, candidate = digest[:], digest[:16]
+			}
+			tag, err := tx.Exec(v.f.ctx, guardFixtureCorrelationInsert, command, key, candidate, item.profile)
+			if item.code == "" {
+				if err != nil || tag.RowsAffected() != item.rows {
+					t.Fatal("managed preparation guard did not preserve the permitted write or replay", tag.RowsAffected(), err)
+				}
+				if item.assertHeldLock {
+					assertManagedStandalonePreparationConnectionLock(t, v, command, siblingCommand)
+				}
+				return
+			}
+			var failure *pgconn.PgError
+			if !errors.As(err, &failure) || failure.Code != item.code || failure.ConstraintName != item.constraint {
+				t.Fatal("expected the exact database enforcement boundary", err)
+			}
+		})
+	}
+}
+
+// Test lock compatibility while the admitted preparation is still in its
+// transaction. No connection is mutated by these independent lock requests.
+func assertManagedStandalonePreparationConnectionLock(t *testing.T, v *managedDeletionVerifierFixture, target, sibling []byte) {
+	t.Helper()
+	const lock = `SELECT c.connection_id FROM scim.connections c
+ JOIN identity.request_key_mappings r ON c.tenant_id=r.tenant_id
+  AND c.organization_id=r.scim_preparation_organization_id AND c.provider_id=r.scim_preparation_provider_id
+  AND c.connection_id=r.scim_preparation_connection_id WHERE r.command_id=$1 FOR NO KEY UPDATE OF c NOWAIT`
+	for _, candidate := range []struct {
+		command []byte
+		blocked bool
+	}{{sibling, false}, {target, true}} {
+		tx, err := v.f.pool.Raw().Begin(v.f.ctx)
+		if err != nil {
+			t.Fatal("open independent connection-lock witness", err)
+		}
+		var connectionID string
+		err = tx.QueryRow(v.f.ctx, lock, candidate.command).Scan(&connectionID)
+		rollbackErr := tx.Rollback(v.f.ctx)
+		if rollbackErr != nil {
+			t.Fatal("release isolated connection-lock witness", rollbackErr)
+		}
+		if !candidate.blocked {
+			if err != nil || connectionID == "" {
+				t.Fatal("preparation unnecessarily locked a sibling connection", err)
+			}
+			continue
+		}
+		var failure *pgconn.PgError
+		if !errors.As(err, &failure) || failure.Code != "55P03" {
+			t.Fatal("admitted preparation did not retain the target connection lock", err)
+		}
 	}
 }
 

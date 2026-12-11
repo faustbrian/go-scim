@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Install an optional PostgreSQL guard that retains new managed standalone
+  PATCH input only for the current active connection profile. The check and
+  row lock share the preparation transaction; exact original-key replay and
+  earlier retained input stay unchanged.
+
 - Opt into disposing a genuine unstarted standalone managed User PATCH
   through the existing authorized connection retirement worker. Authenticate
   the retained input and permanently retire its exact command ID with the
