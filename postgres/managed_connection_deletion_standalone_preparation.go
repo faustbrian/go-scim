@@ -48,7 +48,8 @@ func (s *ManagedConnectionService) WithConnectionDeletionStandalonePreparationDi
 }
 
 // DisposeConnectionDeletionStandalonePreparation irreversibly clears the
-// encrypted input for the exact committed managed User PATCH. It requires the
+// encrypted input for the exact committed managed User PATCH, or an explicitly
+// selected unstarted preparation with known provenance. It requires the
 // native deletion checkpoints, current clear hold and independent retention
 // authorization. It keeps the original command, correlation and directory
 // result. Retry an unknown result with the original key, request and currently
@@ -143,10 +144,7 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 		return identity.UnavailableError{}
 	}
 	original := p.standalonePreparationDisposition.OriginalCommandID
-	preparationProfile := [32]byte(profile)
-	var binding kernel.RequestKeyPreparationBinding
-	var record string
-	var wire []byte
+	var retained kernel.SCIMStandalonePatchRetirementInput
 	actor := p.actor.writer.config.Provisioning.ActorID
 	if p.actor.writer.standalonePatchPreparationProvenance {
 		scope := p.scope.Inventory.Connection
@@ -155,35 +153,38 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 			ProviderID:     string(scope.ProviderID),
 			ConnectionID:   identity.SubjectID(scope.ProviderConnectionID),
 		}
-		var originalProfile [32]byte
-		binding, record, wire, originalProfile, err = w.ReadSCIMStandalonePatchPreparationWithProvenance(ctx, p, command, original, keys, actor, expected)
-		// The kernel's zero profile denotes an untouched legacy mapping. Keep
-		// its exact current-profile authentication; never guess a past profile.
-		if originalProfile != ([32]byte{}) {
-			preparationProfile = originalProfile
+		if p.actor.writer.unstartedStandalonePatchRetirement {
+			retained, err = w.ReadSCIMStandalonePatchPreparationForRetirement(ctx, p, command, original, keys, actor, expected)
+		} else {
+			retained.Binding, retained.RecordID, retained.Ciphertext, retained.Profile, err = w.ReadSCIMStandalonePatchPreparationWithProvenance(ctx, p, command, original, keys, actor, expected)
 		}
 	} else {
-		binding, record, wire, err = w.ReadSCIMStandalonePatchPreparation(ctx, p, command, original, keys, actor)
+		retained.Binding, retained.RecordID, retained.Ciphertext, err = w.ReadSCIMStandalonePatchPreparation(ctx, p, command, original, keys, actor)
 	}
-	defer clear(wire)
+	defer clear(retained.Ciphertext)
 	if err != nil {
 		return err
 	}
-	if err := p.authenticateStandalonePreparation(ctx, binding, record, preparationProfile, wire); err != nil {
+	// Only committed legacy inputs may authenticate under the current profile.
+	// An unstarted origin must retain its own immutable known profile.
+	if !retained.Unstarted && retained.Profile == ([32]byte{}) {
+		retained.Profile = [32]byte(profile)
+	}
+	if err := p.authenticateStandalonePreparation(ctx, retained); err != nil {
 		return err
 	}
 	return w.EraseSCIMStandalonePatchPreparation(ctx, p, command, original)
 }
 
-func (p *managedBulkProgressWorker) authenticateStandalonePreparation(ctx context.Context, b kernel.RequestKeyPreparationBinding, record string, profile [32]byte, wire []byte) error {
-	if profile == ([32]byte{}) || len(wire) == 0 || len(wire) > originalCiphertextBytes {
+func (p *managedBulkProgressWorker) authenticateStandalonePreparation(ctx context.Context, retained kernel.SCIMStandalonePatchRetirementInput) error {
+	if retained.Profile == ([32]byte{}) || len(retained.Ciphertext) == 0 || len(retained.Ciphertext) > originalCiphertextBytes {
 		return identity.UnavailableError{}
 	}
-	aad, err := originalPreparationAAD(b, profile)
+	aad, err := originalPreparationAAD(retained.Binding, retained.Profile)
 	if err != nil {
 		return err
 	}
-	sealed, err := envelope.ParseEnvelope(wire)
+	sealed, err := envelope.ParseEnvelope(retained.Ciphertext)
 	if err != nil {
 		return identity.UnavailableError{}
 	}
@@ -191,15 +192,22 @@ func (p *managedBulkProgressWorker) authenticateStandalonePreparation(ctx contex
 	// under deletion locks makes no provider, authority or storage callback.
 	plain, err := p.actor.writer.crypto.Decrypt(ctx, envelope.DecryptRequest{Envelope: sealed, Context: aad})
 	defer clear(plain)
-	var input struct {
-		Schema    uint8
-		Command   identity.CommandID
-		ID        string
-		Profile   [32]byte
-		Operation scim.Operation
-	}
+	var input originalInput
 	if err != nil || len(plain) > originalPlaintextBytes || json.Unmarshal(plain, &input) != nil ||
-		input.Schema != 2 || input.Profile != profile || input.Command != b.Admission.CommandID || input.ID != record || input.Operation != scim.UserPatch {
+		input.Schema != 2 || input.Profile != retained.Profile || input.Command != retained.Binding.Admission.CommandID || input.Operation != scim.UserPatch {
+		return identity.UnavailableError{}
+	}
+	if retained.Unstarted {
+		if retained.RecordID != "" {
+			return identity.UnavailableError{}
+		}
+		// No original journal exists. Validate the authenticated sealed target
+		// with the native PATCH codec, without creating an execution phase or
+		// treating historical admission as current authority.
+		validation := nativePhase{intent: scim.WriteIntent{Operation: scim.UserPatch, ResourceID: input.ID}}
+		return validation.validateUserOriginal(input)
+	}
+	if input.ID != retained.RecordID {
 		return identity.UnavailableError{}
 	}
 	return nil

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Opt into disposing a genuine unstarted standalone managed User PATCH
+  through the existing authorized connection retirement worker. Authenticate
+  the retained input and permanently retire its exact command ID with the
+  erasure, without creating an original journal. Existing claims and unknown
+  legacy provenance remain outside this path.
+
 - Opt into retaining standalone managed User PATCH preparation provenance
   after installing the Identity PostgreSQL history. Authorized retirement
   cleanup authenticates the original preparation after rotation, retaining

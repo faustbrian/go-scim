@@ -20,3 +20,29 @@ func (s *ManagedConnectionService) WithStandalonePatchPreparationProvenance() (*
 	selected.writer = func() *managedConnectionWriter { return &writer }
 	return &selected, nil
 }
+
+// WithUnstartedStandalonePatchPreparationRetirement selects retirement of a
+// genuinely unstarted standalone managed User PATCH on a copy. Select
+// WithStandalonePatchPreparationProvenance first and install the kernel's
+// SCIMStandaloneUnstartedPreparationMigrationSource after the existing
+// disposition and provenance histories before using the selected service.
+//
+// The existing disposition still requires the exact retired connection, native
+// checkpoints, current clear hold and independent retention authorization.
+// Successful erasure permanently retires the original command identity without
+// inventing its journal or result. Unknown legacy provenance and claimed origins
+// without a committed result remain unresolved; committed legacy inputs keep
+// their existing current-profile fallback. Other routes are unchanged.
+func (s *ManagedConnectionService) WithUnstartedStandalonePatchPreparationRetirement() (*ManagedConnectionService, error) {
+	if s == nil || s.writer == nil {
+		return nil, ErrInvalidConfiguration
+	}
+	writer := *s.writer()
+	if !writer.standalonePatchPreparationProvenance {
+		return nil, ErrInvalidConfiguration
+	}
+	selected := *s
+	writer.unstartedStandalonePatchRetirement = true
+	selected.writer = func() *managedConnectionWriter { return &writer }
+	return &selected, nil
+}
