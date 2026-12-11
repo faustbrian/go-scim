@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Page known retained standalone PATCH preparations for an exact managed
+  connection retirement and current clear hold. Return only original command
+  identities with a binary-order cursor. An empty page does not establish
+  that legacy custody is absent or that a connection can settle.
+
 - Install an optional PostgreSQL guard that retains new managed standalone
   PATCH input only for the current active connection profile. The check and
   row lock share the preparation transaction; exact original-key replay and
