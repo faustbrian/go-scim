@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a native standalone PATCH provenance cutover source for primaries that
+  already retain password-change or signup input disposition. Preserve the
+  original migration identity and behavior for existing installations.
+
 - Opt into settling a managed connection deletion after independently signed
   approvals and native material checks pass under its current clear hold.
   The terminal state, audit and event commit together. Exact retries recover

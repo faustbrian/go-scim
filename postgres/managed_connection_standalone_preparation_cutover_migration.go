@@ -3,6 +3,7 @@ package scimpostgres
 import (
 	"context"
 	"math"
+	"strings"
 
 	migrations "github.com/faustbrian/go-migrations/v3"
 )
@@ -53,6 +54,95 @@ func (s ManagedConnectionStandalonePreparationCutoverMigrationSource) Load(ctx c
 	}
 	return []migrations.Migration{step}, nil
 }
+
+// ManagedConnectionStandalonePreparationCutoverCompatibleMigrationSource is an
+// alternative first installation of the native cutover for primaries retaining
+// the original preparation guard or the password-change/signup input guards
+// published by identity/postgres at e1a3e4811c3e. It requires the complete enabled
+// successor trigger set, including the separate INSERT guard and route guards.
+// The other prerequisites, rollout order, locks and runtime effects are those
+// of ManagedConnectionStandalonePreparationCutoverMigrationSource.
+//
+// Select this source instead of the original cutover, with its own unused later
+// positive signed-ledger Version. Do not replace an installed migration or apply
+// this source after either cutover has already installed its function/trigger.
+// It does not update the kernel guards or prove writer rollout completion.
+type ManagedConnectionStandalonePreparationCutoverCompatibleMigrationSource struct {
+	Version migrations.Version
+}
+
+var _ migrations.Source = ManagedConnectionStandalonePreparationCutoverCompatibleMigrationSource{}
+
+// Load declares one detached transactional cutover without I/O. Invalid input
+// or cancellation returns no history; the caller owns rollout and installation.
+func (s ManagedConnectionStandalonePreparationCutoverCompatibleMigrationSource) Load(ctx context.Context) ([]migrations.Migration, error) {
+	if ctx == nil || s.Version == 0 || s.Version > migrations.Version(math.MaxInt64) {
+		return nil, ErrInvalidConfiguration
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Change only the preparation-trigger prerequisite. Keep all other native
+	// prerequisites and the published runtime SQL byte-for-byte, without making
+	// the deployed source depend on the newer compatibility policy.
+	const original = " OR EXISTS(SELECT 1 FROM (VALUES\n  ('request_key_mapping_preparation_guard','identity.scim_standalone_preparation_guard()',23),\n"
+	if strings.Count(managedConnectionStandalonePreparationCutoverSQL, original) != 1 {
+		return nil, ErrInvalidConfiguration
+	}
+	sql := strings.Replace(managedConnectionStandalonePreparationCutoverSQL, original,
+		managedConnectionStandalonePreparationCutoverCompatibleGuardSQL+"\n OR EXISTS(SELECT 1 FROM (VALUES\n", 1)
+	step, err := migrations.NewMigration(s.Version, "scim_managed_connection_standalone_preparation_cutover_compatible",
+		migrations.TransactionModeDefault, sql, "")
+	if err != nil {
+		return nil, ErrInvalidConfiguration
+	}
+	return []migrations.Migration{step}, nil
+}
+
+// The retained native password-change and signup migrations split INSERT and
+// excluded UPDATE routes into separate guards. Recognizing only the conditional
+// preparation trigger would also accept a partially installed, unguarded schema.
+// The exact definitions below are from identity/postgres e1a3e4811c3e,
+// user_anonymize_{password_change,signup}_input_migration.go; NOT IN is rendered
+// by pg_get_triggerdef as <> ALL (ARRAY[...]). Function bodies are not replaced.
+const managedConnectionStandalonePreparationCutoverCompatibleGuardSQL = ` OR NOT (
+ EXISTS(SELECT 1 FROM pg_catalog.pg_trigger t
+  WHERE t.tgrelid='identity.request_key_mappings'::regclass
+  AND t.tgname='request_key_mapping_preparation_guard'
+  AND t.tgfoid=pg_catalog.to_regprocedure('identity.scim_standalone_preparation_guard()') AND t.tgtype=23
+  AND NOT t.tgisinternal AND t.tgenabled IN ('O','A') AND t.tgqual IS NULL)
+ OR EXISTS(SELECT 1 FROM pg_catalog.pg_trigger t
+  JOIN (VALUES
+   ('CREATETRIGGERrequest_key_mapping_preparation_guardBEFOREUPDATEONidentity.request_key_mappingsFOREACHROWWHENold.route_id<>''identity.password.change''EXECUTEFUNCTIONidentity.scim_standalone_preparation_guard',false),
+   ('CREATETRIGGERrequest_key_mapping_preparation_guardBEFOREUPDATEONidentity.request_key_mappingsFOREACHROWWHENold.route_id<>ALLARRAY[''identity.password.change'',''identity.password.signup'']EXECUTEFUNCTIONidentity.scim_standalone_preparation_guard',true)
+  ) shape(definition,requires_signup_guard)
+  ON regexp_replace(pg_catalog.pg_get_triggerdef(t.oid),'[[:space:]()]|::text','','g')=shape.definition
+  WHERE t.tgrelid='identity.request_key_mappings'::regclass
+  AND t.tgname='request_key_mapping_preparation_guard'
+  AND t.tgfoid=pg_catalog.to_regprocedure('identity.scim_standalone_preparation_guard()') AND t.tgtype=19
+  AND NOT t.tgisinternal AND t.tgenabled IN ('O','A') AND t.tgqual IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM (VALUES
+   ('request_key_mapping_preparation_insert_guard','identity.scim_standalone_preparation_guard()',7,
+    'CREATETRIGGERrequest_key_mapping_preparation_insert_guardBEFOREINSERTONidentity.request_key_mappingsFOREACHROWEXECUTEFUNCTIONidentity.scim_standalone_preparation_guard'),
+   ('request_key_mapping_password_change_guard','identity.guard_password_change_input_disposition()',19,
+    'CREATETRIGGERrequest_key_mapping_password_change_guardBEFOREUPDATEONidentity.request_key_mappingsFOREACHROWWHENold.route_id=''identity.password.change''EXECUTEFUNCTIONidentity.guard_password_change_input_disposition')
+  ) e(name,fn,trigger_type,definition) WHERE NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger g
+   JOIN pg_catalog.pg_proc p ON p.oid=g.tgfoid JOIN pg_catalog.pg_language l ON l.oid=p.prolang
+   WHERE g.tgrelid='identity.request_key_mappings'::regclass AND g.tgname=e.name
+   AND g.tgfoid=pg_catalog.to_regprocedure(e.fn) AND g.tgtype=e.trigger_type
+   AND NOT g.tgisinternal AND g.tgenabled IN ('O','A')
+   AND NOT p.prosecdef AND p.provolatile='v' AND l.lanname='plpgsql'
+   AND (e.name='request_key_mapping_preparation_insert_guard' OR p.proconfig=ARRAY['search_path=pg_catalog'])
+   AND regexp_replace(pg_catalog.pg_get_triggerdef(g.oid),'[[:space:]()]|::text','','g')=e.definition))
+  AND (NOT shape.requires_signup_guard OR EXISTS(SELECT 1 FROM pg_catalog.pg_trigger g
+   JOIN pg_catalog.pg_proc p ON p.oid=g.tgfoid JOIN pg_catalog.pg_language l ON l.oid=p.prolang
+   WHERE g.tgrelid='identity.request_key_mappings'::regclass AND g.tgname='request_key_mapping_signup_guard'
+   AND g.tgfoid=pg_catalog.to_regprocedure('identity.guard_signup_input_disposition()') AND g.tgtype=19
+   AND NOT g.tgisinternal AND g.tgenabled IN ('O','A')
+   AND NOT p.prosecdef AND p.provolatile='v' AND l.lanname='plpgsql' AND p.proconfig=ARRAY['search_path=pg_catalog']
+   AND regexp_replace(pg_catalog.pg_get_triggerdef(g.oid),'[[:space:]()]|::text','','g')=
+    'CREATETRIGGERrequest_key_mapping_signup_guardBEFOREUPDATEONidentity.request_key_mappingsFOREACHROWWHENold.route_id=''identity.password.signup''EXECUTEFUNCTIONidentity.guard_signup_input_disposition')))
+ )`
 
 // identity/postgres request_key.go rereads the full immutable mapping after
 // ON CONFLICT on exactly this primary key. BEFORE INSERT also runs for that

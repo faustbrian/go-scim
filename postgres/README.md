@@ -808,11 +808,15 @@ including prior Group, User POST, PUT and DELETE requests.
 For native standalone managed User PATCH, install the kernel disposition and
 provenance histories and the native connection guard, then upgrade every
 provisioning writer to `WithStandalonePatchPreparationProvenance`. Only after
-the writer upgrade, apply `ManagedConnectionStandalonePreparationCutoverMigrationSource`
-on the same primary to stop new retained input without provenance. Keep the
-guard and annotated writers selected during application rollback. Exact
-historical request-key replay remains supported. The cutover does not erase
-historical rows, prove legacy absence, or authorize settlement.
+the writer upgrade, apply the selected cutover on the same primary. For a new
+cutover use `ManagedConnectionStandalonePreparationCutoverCompatibleMigrationSource`;
+it also supports the native password-change and signup input-disposition
+histories. Keep the original `ManagedConnectionStandalonePreparationCutoverMigrationSource`
+in any ledger where it was already applied. Do not apply both sources to the
+same primary. The cutover rejects new retained input without provenance, while
+exact historical replay remains supported. On application rollback, retain the
+guard and annotated writers. This does not erase historical rows, prove legacy
+absence, or authorize settlement.
 
 For an already-authorized deletion dispatcher, install the kernel legacy
 presence index and the exact native cutover guard before selecting
