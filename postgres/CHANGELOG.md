@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Observe whether a pending managed connection has discharged retained
+  material in one bounded primary snapshot, without settling the deletion.
+
 - Add an opt-in managed PATCH provenance cutover. Once all writers are upgraded,
   require provenance on new retained input without rewriting historical
   custody or changing exact original replay.

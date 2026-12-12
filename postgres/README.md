@@ -814,6 +814,18 @@ guard and annotated writers selected during application rollback. Exact
 historical request-key replay remains supported. The cutover does not erase
 historical rows, prove legacy absence, or authorize settlement.
 
+For an already-authorized deletion dispatcher, install the kernel legacy
+presence index and the exact native cutover guard before selecting
+`ObserveConnectionDeletionMaterialReady`. Pass the original pending deletion
+scope and its current clear hold revision. The bounded read-only primary
+snapshot checks native material dispositions, retained input with known
+connection provenance and ambiguous legacy custody for the tenant. A matching
+known sibling is not part of this connection; unknown tenant custody blocks
+readiness because the original connection cannot be resolved.
+
+A positive result applies only to the observed snapshot. It grants no
+authority, writes no acknowledgement, and does not settle the deletion.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the
