@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an opt-in managed PATCH provenance cutover. Once all writers are upgraded,
+  require provenance on new retained input without rewriting historical
+  custody or changing exact original replay.
+
 - Opt into disposing a known standalone PATCH input after its original
   command durably aborts with the native precondition result. The protected
   retirement keeps the original claim and receipt and changes no directory

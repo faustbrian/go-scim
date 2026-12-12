@@ -805,6 +805,15 @@ deadlines do not renew. No standalone/headerless PATCH key is created by Bulk.
 Enabling PATCH preserves the exact request identity of graphs without PATCH,
 including prior Group, User POST, PUT and DELETE requests.
 
+For native standalone managed User PATCH, install the kernel disposition and
+provenance histories and the native connection guard, then upgrade every
+provisioning writer to `WithStandalonePatchPreparationProvenance`. Only after
+the writer upgrade, apply `ManagedConnectionStandalonePreparationCutoverMigrationSource`
+on the same primary to stop new retained input without provenance. Keep the
+guard and annotated writers selected during application rollback. Exact
+historical request-key replay remains supported. The cutover does not erase
+historical rows, prove legacy absence, or authorize settlement.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the
