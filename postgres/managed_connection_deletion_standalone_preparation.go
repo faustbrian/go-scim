@@ -153,9 +153,12 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 			ProviderID:     string(scope.ProviderID),
 			ConnectionID:   identity.SubjectID(scope.ProviderConnectionID),
 		}
-		if p.actor.writer.unstartedStandalonePatchRetirement {
+		switch {
+		case p.actor.writer.terminalPreconditionPatchDisposition:
+			retained, err = w.ReadSCIMStandalonePatchPreparationForRetirementWithPrecondition(ctx, p, command, original, keys, actor, expected)
+		case p.actor.writer.unstartedStandalonePatchRetirement:
 			retained, err = w.ReadSCIMStandalonePatchPreparationForRetirement(ctx, p, command, original, keys, actor, expected)
-		} else {
+		default:
 			retained.Binding, retained.RecordID, retained.Ciphertext, retained.Profile, err = w.ReadSCIMStandalonePatchPreparationWithProvenance(ctx, p, command, original, keys, actor, expected)
 		}
 	} else {
@@ -166,7 +169,7 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 		return err
 	}
 	// Only committed legacy inputs may authenticate under the current profile.
-	// An unstarted origin must retain its own immutable known profile.
+	// Unstarted and precondition-aborted origins must retain their own profile.
 	if !retained.Unstarted && retained.Profile == ([32]byte{}) {
 		retained.Profile = [32]byte(profile)
 	}

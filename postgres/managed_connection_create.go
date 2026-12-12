@@ -54,6 +54,7 @@ type managedConnectionWriter struct {
 	fenceSSOProviderDeletion             bool
 	standalonePatchPreparationProvenance bool
 	unstartedStandalonePatchRetirement   bool
+	terminalPreconditionPatchDisposition bool
 }
 
 func (s *ManagedConnectionService) configureWriter(c ManagedConnectionWriteConfig) error {

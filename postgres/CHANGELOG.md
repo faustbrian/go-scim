@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into disposing a known standalone PATCH input after its original
+  command durably aborts with the native precondition result. The protected
+  retirement keeps the original claim and receipt and changes no directory
+  state. Pending requests, other aborts and unknown provenance remain unresolved.
+
 - Page known retained standalone PATCH preparations for an exact managed
   connection retirement and current clear hold. Return only original command
   identities with a binary-order cursor. An empty page does not establish

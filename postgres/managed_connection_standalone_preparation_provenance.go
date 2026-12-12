@@ -46,3 +46,28 @@ func (s *ManagedConnectionService) WithUnstartedStandalonePatchPreparationRetire
 	selected.writer = func() *managedConnectionWriter { return &writer }
 	return &selected, nil
 }
+
+// WithTerminalPreconditionStandalonePatchPreparationDisposition extends the
+// existing protected retirement on a copy to an exact, durably aborted native
+// precondition result with known original provenance. Select unstarted
+// retirement and install identity/postgres's
+// SCIMStandaloneTerminalPreconditionPreparationMigrationSource after the
+// required unstarted history on the same primary before using the copy.
+//
+// Authority, admitted connection state, current hold, and original sealed
+// input authentication are unchanged. Only the retained input is erased;
+// the original command and typed noncommit result stay intact. Other aborts,
+// unresolved claims and unknown aborted provenance remain outside this path.
+func (s *ManagedConnectionService) WithTerminalPreconditionStandalonePatchPreparationDisposition() (*ManagedConnectionService, error) {
+	if s == nil || s.writer == nil {
+		return nil, ErrInvalidConfiguration
+	}
+	writer := *s.writer()
+	if !writer.standalonePatchPreparationProvenance || !writer.unstartedStandalonePatchRetirement {
+		return nil, ErrInvalidConfiguration
+	}
+	selected := *s
+	writer.terminalPreconditionPatchDisposition = true
+	selected.writer = func() *managedConnectionWriter { return &writer }
+	return &selected, nil
+}
