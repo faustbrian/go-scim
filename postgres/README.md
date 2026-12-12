@@ -826,6 +826,16 @@ readiness because the original connection cannot be resolved.
 A positive result applies only to the observed snapshot. It grants no
 authority, writes no acknowledgement, and does not settle the deletion.
 
+After installing `ConnectionDeletionSCIMAcknowledgementMigrationSource`,
+select `WithConnectionDeletionSCIMAcknowledgements` with dedicated keys and
+retain their history for original-key recovery. A current SCIM administrator
+can call `AcknowledgeConnectionDeletionSCIM` for the exact pending deletion
+and clear hold revision. The native transaction independently repeats the
+material checks above under its own authority and holds, including the final
+commit check. A lost commit can be reconciled with the same scope and original
+key without re-signing or mutating custody. The checkpoint acknowledges
+only local SCIM material; the connection and deletion cascade remain pending.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

@@ -50,6 +50,7 @@ type ManagedConnectionService struct {
 	deletionAudit                       *managedDeletionAuditKeys
 	deletionSSO                         *managedDeletionSSOKeys
 	deletionOrganization                *managedDeletionOrganizationKeys
+	deletionSCIM                        *managedDeletionSCIMKeys
 	deletionHoldPolicy                  authorization.Service
 	deletionVerifierPolicy              authorization.Service
 	deletionMappingPolicy               authorization.Service

@@ -75,26 +75,39 @@ func (s *ManagedConnectionService) ObserveConnectionDeletionMaterialReady(ctx co
 func readConnectionDeletionMaterialReady(ctx context.Context, tx pgx.Tx,
 	scope ConnectionDeletionStandalonePreparationInventoryScope,
 ) (bool, error) {
+	reader := func(ctx context.Context, query string, args ...any) (connectionInventoryRows, error) {
+		return tx.Query(ctx, query, args...)
+	}
+	legacy := func(ctx context.Context) (bool, error) {
+		return kernel.ReadSCIMStandalonePatchLegacyPreparationPresence(ctx, tx, scope.Inventory.Connection.TenantID)
+	}
+	return readConnectionDeletionMaterialReadyUsing(ctx, reader, legacy, scope)
+}
+
+// Reuse the same catalog-gated SQL for detached observation and protected Work.
+// The native mutation supplies its exact invocation-bound legacy reader and
+// holds its authority/connection fences; this helper does not establish them.
+func readConnectionDeletionMaterialReadyUsing(ctx context.Context, reader connectionDeletionSettlementMaterialReader,
+	readLegacy func(context.Context) (bool, error), scope ConnectionDeletionStandalonePreparationInventoryScope,
+) (bool, error) {
 	var cutover bool
-	if err := tx.QueryRow(ctx, connectionDeletionMaterialCutoverReadySQL,
-		managedConnectionStandalonePreparationCutoverSQL).Scan(&cutover); err != nil {
+	rows, err := reader(ctx, connectionDeletionMaterialCutoverReadySQL, managedConnectionStandalonePreparationCutoverSQL)
+	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error { return row.Scan(&cutover) })
+	if err != nil {
 		return false, managedConnectionReadError(ctx, err)
 	}
 	if !cutover {
 		return false, identity.UnavailableError{}
 	}
 	args := append(scope.Inventory.args(), int64(scope.HoldRevision), []byte{}, int64(2), managedConnectionStandalonePreparationGuardSQL)
-	rows, err := tx.Query(ctx, observeConnectionDeletionStandalonePreparationsSQL, args...)
+	rows, err = reader(ctx, observeConnectionDeletionStandalonePreparationsSQL, args...)
 	known, err := readConnectionDeletionStandalonePreparationPage(ctx, rows, err, nil, 1)
 	if err != nil {
 		return false, err
 	}
-	legacy, err := kernel.ReadSCIMStandalonePatchLegacyPreparationPresence(ctx, tx, scope.Inventory.Connection.TenantID)
+	legacy, err := readLegacy(ctx)
 	if err != nil {
 		return false, err
-	}
-	reader := func(ctx context.Context, query string, args ...any) (connectionInventoryRows, error) {
-		return tx.Query(ctx, query, args...)
 	}
 	material, err := connectionDeletionSettlementMaterialReady(ctx, reader, scope.Inventory, scope.HoldRevision)
 	if err != nil {

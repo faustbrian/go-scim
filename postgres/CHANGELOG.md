@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Record one signed local SCIM material acknowledgement after the exact
+  admitted deletion has discharged its native and standalone input custody.
+  Recheck custody and the clear hold in the same Work. Original replay returns
+  the retained acknowledgement without settling the deletion.
+
 - Observe whether a pending managed connection has discharged retained
   material in one bounded primary snapshot, without settling the deletion.
 
