@@ -116,6 +116,88 @@ func (p *managedDeletePhase) matchesAdmission(e managedDeleteEvidence) bool {
 		e.cascadeCommand == string(x.CommandID) && len(e.eventID) == 64 && e.cascadeState == "pending" && (p.eventID == "" || e.eventID == p.eventID)
 }
 
+func (p *managedDeletePhase) matchesSettledAdmission(e managedDeleteEvidence) bool {
+	x := p.input
+	return x.ExpectedVersion < ^uint64(0)-1 && e.state == "deleted" && e.cascadeState == "deleted" &&
+		e.version == strconv.FormatUint(x.ExpectedVersion+2, 10) && e.cascade == string(x.CascadeID) &&
+		e.generation == "1" && e.cascadeVersion == strconv.FormatUint(x.ExpectedVersion+1, 10) &&
+		e.cascadeCommand == string(x.CommandID) && len(e.eventID) == 64 && (p.eventID == "" || e.eventID == p.eventID)
+}
+
+// ConnectionDelete promises the original admission on exact authorized repeat.
+// Settlement preserves that admission but advances the live fence. Consult its
+// retained native effects only in historical reads; Apply and final checks must
+// still require matchesAdmission. Delivery payloads are intentionally excluded:
+// pruning an outbox or audit payload does not erase its immutable effect binding.
+// record_identities' PK uses the database-default collation; align the binding
+// operand so this exact canonical-ID/digest join retains its indexed point read.
+const managedDeleteReadSettledAdmissionSQL = `SELECT d.terminal_command_id,d.terminal_event_id,
+ k.safe_fields,k.fingerprint,k.fingerprint_key_version,j.command_plan,j.result,j.state,j.terminal_class,j.result_version,
+ a.event_id,a.event_index,a.binding_digest,a.retention_policy_version::text,a.canonical_sha256,ai.canonical_sha256,
+ terminal.effect_id,terminal.event_index,terminal.canonical_sha256
+ FROM scim.connection_delete_cascades d
+ JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
+ JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)
+ JOIN identity.commands j ON j.tenant_id=d.tenant_id
+  AND j.command_id=decode(translate(d.terminal_command_id,'-_','+/')||'==','base64')
+  AND j.purpose='identity.scim.connection-delete.settle' AND j.state='committed'
+  AND j.terminal_class='committed' AND j.result_version=1 AND j.result IS NOT NULL AND j.command_plan IS NOT NULL
+ JOIN identity.identity_command_id_claims k ON k.command_id=j.command_id AND k.tenant_id=j.tenant_id
+  AND k.purpose=j.purpose AND NOT k.retired AND octet_length(k.fingerprint)=32 AND k.fingerprint_key_version>0
+ JOIN public.identity_outbox_bindings terminal ON terminal.command_id=j.command_id AND terminal.tenant_id=d.tenant_id
+  AND terminal.effect_id=d.terminal_event_id AND terminal.event_index=0
+ JOIN public.identity_outbox_bindings original ON original.tenant_id=d.tenant_id
+  AND original.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64')
+  AND original.effect_id=d.trigger_event_id AND original.event_index=0
+ JOIN audit.identity_command_bindings a ON a.tenant_id=d.tenant_id AND a.command_id=j.command_id AND a.event_index=0
+ JOIN audit.record_identities ai ON ai.record_id=a.event_id COLLATE pg_catalog."default" AND ai.canonical_sha256=a.canonical_sha256
+ WHERE d.tenant_id=$1 AND d.organization_id=$2 AND d.provider_id=$3 AND d.connection_id=$4
+ AND d.cascade_id=$5 AND d.generation=1 AND d.aggregate_version=$6::numeric AND d.command_id=$7 AND d.trigger_event_id=$8
+ AND d.state='deleted' AND c.state='deleted' AND c.version=d.terminal_version AND c.version=d.aggregate_version+1
+ AND c.command_id=d.terminal_command_id AND d.terminal_command_id<>d.command_id
+ AND d.terminal_event_id<>d.trigger_event_id AND c.credential_digest IS NULL AND m.mappings IS NULL
+ AND d.settled_hold_revision>0 AND isfinite(d.terminal_at) AND d.terminal_at>=d.requested_at`
+
+func (p *managedDeletePhase) settledAdmissionArguments(e managedDeleteEvidence) []any {
+	return append(p.scopeArguments(), string(p.input.CascadeID), strconv.FormatUint(p.input.ExpectedVersion+1, 10),
+		string(p.input.CommandID), e.eventID)
+}
+
+func (p *managedDeletePhase) readSettledAdmission(rows connectionInventoryRows, err error) error {
+	if err != nil {
+		return identity.UnavailableError{}
+	}
+	defer rows.Close()
+	var evidence kernel.SCIMConnectionDeletionSettlementEvidence
+	defer func() {
+		clear(evidence.Scope)
+		clear(evidence.Fingerprint)
+		clear(evidence.Plan)
+		clear(evidence.Result)
+	}()
+	var command, eventID, retentionVersion string
+	var auditIndex, outboxIndex int64
+	if !rows.Next() || rows.Scan(&command, &eventID, &evidence.Scope, &evidence.Fingerprint, &evidence.FingerprintKeyVersion,
+		&evidence.Plan, &evidence.Result, &evidence.State, &evidence.TerminalClass, &evidence.ResultVersion,
+		&evidence.AuditEventID, &auditIndex, &evidence.AuditBindingDigest, &retentionVersion,
+		&evidence.AuditCanonicalSHA256, &evidence.AuditIdentitySHA256, &evidence.OutboxEventID,
+		&outboxIndex, &evidence.OutboxCanonicalSHA256) != nil || rows.Next() || rows.Err() != nil {
+		return identity.UnavailableError{}
+	}
+	retention, err := strconv.ParseUint(retentionVersion, 10, 64)
+	if err != nil || auditIndex < 0 || auditIndex > 65535 || outboxIndex < 0 || outboxIndex > 65535 {
+		return identity.UnavailableError{}
+	}
+	evidence.AuditEventIndex = uint16(auditIndex)
+	evidence.OutboxEventIndex = uint16(outboxIndex)
+	evidence.AuditRetentionPolicyVersion = retention
+	return kernel.ValidateSCIMConnectionDeletionSettlementEvidence(kernel.SCIMConnectionDeletionSettlementExpectation{
+		TenantID: p.input.Scope.TenantID, ConnectionID: string(p.input.Scope.ProviderConnectionID),
+		CommandID: identity.CommandID(command), CascadeID: p.input.CascadeID, Generation: 1,
+		BeforeVersion: p.input.ExpectedVersion + 1, AfterVersion: p.input.ExpectedVersion + 2, TerminalEventID: eventID,
+	}, evidence)
+}
+
 func (p *managedDeletePhase) ApplyFeature(ctx context.Context, w kernel.Work, command identity.Command) (identity.FeatureReceipt, error) {
 	var zero identity.FeatureReceipt
 	if err := w.RequireFeatureCommand(ctx, p, command); err != nil {
@@ -196,24 +278,43 @@ func (p *managedDeletePhase) RecoverParticipant(ctx context.Context, w kernel.Re
 	if err != nil {
 		return kernel.RecoveryUnknown, identity.UnavailableError{}
 	}
-	defer rows.Close()
 	var observed managedDeleteEvidence
 	if !rows.Next() || observed.scan(rows) != nil || rows.Next() || rows.Err() != nil {
+		rows.Close()
 		return kernel.RecoveryUnknown, nil
 	}
+	rows.Close()
 	if p.matchesAdmission(observed) {
 		return kernel.RecoveryCommitted, nil
 	}
 	if p.matchesPredecessor(observed) {
 		return kernel.RecoveryNotCommitted, nil
 	}
+	if p.matchesSettledAdmission(observed) {
+		rows, err := w.Query(ctx, managedDeleteReadSettledAdmissionSQL, p.settledAdmissionArguments(observed)...)
+		if err != nil {
+			return kernel.RecoveryUnknown, identity.UnavailableError{}
+		}
+		if err := p.readSettledAdmission(rows, err); err == nil {
+			return kernel.RecoveryCommitted, nil
+		}
+	}
 	return kernel.RecoveryUnknown, nil
 }
 
 func (p *managedDeletePhase) readOriginalResult(ctx context.Context) (scim.ConnectionDeleteResult, error) {
 	var observed managedDeleteEvidence
-	if err := observed.scan(p.service.pool.Raw().QueryRow(ctx, managedDeleteReadEvidenceSQL, p.scopeArguments()...)); err != nil || !p.matchesAdmission(observed) {
+	if err := observed.scan(p.service.pool.Raw().QueryRow(ctx, managedDeleteReadEvidenceSQL, p.scopeArguments()...)); err != nil {
 		return scim.ConnectionDeleteResult{}, identity.UnavailableError{}
+	}
+	if !p.matchesAdmission(observed) {
+		if !p.matchesSettledAdmission(observed) {
+			return scim.ConnectionDeleteResult{}, identity.UnavailableError{}
+		}
+		rows, err := p.service.pool.Raw().Query(ctx, managedDeleteReadSettledAdmissionSQL, p.settledAdmissionArguments(observed)...)
+		if err := p.readSettledAdmission(rows, err); err != nil {
+			return scim.ConnectionDeleteResult{}, identity.UnavailableError{}
+		}
 	}
 	result := scim.ConnectionDeleteResult{Deletion: scim.ConnectionDeletion{LocalAuthorityDenied: true, Cascade: organization.LifecycleCascadeResult{
 		CascadeID: organization.CascadeID(p.input.CascadeID), Generation: 1, Status: organization.CascadeDeletionPending,

@@ -32,6 +32,7 @@ type bulkProgressWorkerInput struct {
 	OrganizationKeyVersion uint32                                     `json:",omitempty"`
 	SCIMOriginal           identity.CommandID                         `json:",omitempty"`
 	SCIMKeyVersion         uint32                                     `json:",omitempty"`
+	SettlementOriginal     identity.CommandID                         `json:",omitempty"`
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
@@ -78,6 +79,9 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	if p.scimAck != nil {
 		x.SCIMOriginal = p.scimAck.original
 		x.SCIMKeyVersion = p.actor.service.deletionSCIM.current
+	}
+	if p.settlement != nil {
+		x.SettlementOriginal = p.settlement.original
 	}
 	x.Authority, err = p.actor.captureAuthority(ctx, p.binding(x.CommandID))
 	if err != nil {
@@ -160,6 +164,13 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 		}
 	} else if x.SCIMOriginal != p.scimAck.original || x.SCIMKeyVersion == 0 ||
 		p.actor.service.deletionSCIM.keys[x.SCIMKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
+		return identity.UnavailableError{}
+	}
+	if p.settlement == nil {
+		if x.SettlementOriginal != "" {
+			return identity.UnavailableError{}
+		}
+	} else if x.SettlementOriginal != p.settlement.original {
 		return identity.UnavailableError{}
 	}
 	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)

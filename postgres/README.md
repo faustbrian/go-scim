@@ -836,6 +836,19 @@ commit check. A lost commit can be reconciled with the same scope and original
 key without re-signing or mutating custody. The checkpoint acknowledges
 only local SCIM material; the connection and deletion cascade remain pending.
 
+After all four phases of `ConnectionDeletionSettlementMigrationSource` are
+installed, opt in with `WithConnectionDeletionSettlement`. This selection
+also requires the existing standalone preparation disposition configuration
+and the independent SCIM, organization, SSO and audit acknowledgement key
+histories. A current SCIM administrator calls `SettleConnectionDeletion`
+with the exact original pending deletion scope, current clear hold revision
+and a stable request key. Use the same scope and key to reconcile an unknown
+outcome. The transaction verifies the four retained approvals and actual
+material disposition before committing the terminal connection and cascade,
+protected audit and one terminal event. The read-only readiness result alone
+cannot authorize this change. Retrying the original deletion admission still
+returns its original pending-admission result, not a second terminal effect.
+
 The applicable User record update, projection, child checkpoint, protected
 audit and lifecycle effect commit together. A no-op PATCH keeps its original
 ETag. DELETE tombstones only the connection-scoped SCIM projection, not the

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into settling a managed connection deletion after independently signed
+  approvals and native material checks pass under its current clear hold.
+  The terminal state, audit and event commit together. Exact retries recover
+  the retained result without changing original admission or repeating effects.
+
 - Record one signed local SCIM material acknowledgement after the exact
   admitted deletion has discharged its native and standalone input custody.
   Recheck custody and the clear hold in the same Work. Original replay returns
