@@ -1187,6 +1187,29 @@ over-budget results require a fresh owner recheck within the original deadline.
 This adds no synchronization generation, cursor, finalize operation, HTTP route,
 background runner or permission decision.
 
+For a bounded Group preview, `ReadDirectoryUsersByResourceIDs` instead reads
+only an explicit list of 1..128 distinct canonical User resource IDs. Supply
+the original observation, its exact `DirectorySourceEpoch` and a configured
+`scim.SnapshotBudget`. Install `DirectorySourceEpochMigrationSource` first.
+Found entries preserve input order and the same native classification and
+identity metadata as the whole inventory. Missing IDs are omitted and remain
+unproven; they never establish deletion or withdrawal authority. `Complete`
+means exhaustive only for that explicit list, never the whole connection.
+
+Here `Resources` bounds the requested list, while `Bytes` counts only found
+requested Resource JSON bytes before decoding. Unrelated Users are not read
+and consume no budget. Resource or byte overflow returns zero inventory and
+nil error after the same authority and epoch checks, never a prefix. Invalid
+IDs, duplicates or invalid configured budgets return an error. Original scope,
+connection version, epoch, current owners and the original deadline must all
+remain valid, including on overflow; malformed retained storage fails closed.
+
+`DirectoryGroupPreviewReadLens.ReadUsersByResourceIDs` uses that targeted read
+with the restored Group continuation's exact original observation and epoch.
+It does not expose a mutation-capable observation or renew source freshness.
+Use the existing whole-inventory read only when the complete connection's
+retained Users fit its budget; that reader's behavior is unchanged.
+
 `ReadDirectoryGroupInventory` discovers the same configured source's retained
 Groups without prior Group IDs. Supply the original `DirectorySourceObservation`
 and a positive `scim.SnapshotBudget` within configured limits. Its primary

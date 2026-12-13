@@ -58,6 +58,19 @@ func (l DirectoryGroupPreviewReadLens) ReadUserInventory(ctx context.Context, bu
 	return result, nil
 }
 
+// ReadUsersByResourceIDs reads only the distinct canonical IDs referenced by a
+// bounded Group preview under its exact original source and epoch. Complete
+// exhausts only that explicit list; omitted/missing IDs are unproven, never
+// deletion authority. Native selection, configured budget, classification and
+// current authority/deadline checks apply, including on no-prefix overflow.
+func (l DirectoryGroupPreviewReadLens) ReadUsersByResourceIDs(ctx context.Context, ids []string, budget scim.SnapshotBudget) (DirectoryUserInventory, error) {
+	observation, err := l.original(ctx)
+	if err != nil {
+		return DirectoryUserInventory{}, err
+	}
+	return l.owner.ReadDirectoryUsersByResourceIDs(ctx, observation, l.cursor.source.epoch, ids, budget)
+}
+
 // ReadGroupEdgeStates checks the existing bounded 1..128 direct edges in input
 // order under the exact original source, not a fresh observation. Original epoch
 // drift and existing authority, storage and expiry failures return no states.

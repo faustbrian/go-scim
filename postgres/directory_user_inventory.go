@@ -29,9 +29,11 @@ func (DirectoryUserInventoryEntry) Format(s fmt.State, _ rune) {
 	_, _ = s.Write([]byte("scimpostgres.DirectoryUserInventoryEntry(redacted)"))
 }
 
-// DirectoryUserInventory is one bounded complete snapshot of the configured
-// connection's retained Users, including canonical tombstones. Complete=false
-// always has nil Users and means the budget was exceeded, not an empty source.
+// DirectoryUserInventory contains a bounded read of retained Users, including
+// canonical tombstones. Complete exhausts the originating reader's selection:
+// the whole configured connection for ReadDirectoryUserInventory, or only the
+// explicit ID list for ReadDirectoryUsersByResourceIDs. Complete=false always
+// has nil Users and means the budget was exceeded, not an empty source.
 // Even a complete inventory does not make absence a deprovisioning instruction,
 // establish a collection revision or authorize synchronization. Do not cache it.
 type DirectoryUserInventory struct {

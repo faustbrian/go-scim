@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Read only explicitly selected native User resource IDs for a bounded Group
+  preview under its original source and epoch. Preserve requested order and
+  native state/identity metadata without charging unrelated retained Users;
+  keep missing IDs unproven and fail closed without prefixes on overflow or
+  drift. Whole-inventory reads remain unchanged.
+
 - Let a restored Group preview read bounded attribution under its exact
   original source and epoch without exporting write-capable observation.
 

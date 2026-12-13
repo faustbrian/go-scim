@@ -23,6 +23,9 @@ func TestDirectoryGroupPreviewReadLensRejectsMissingForeignAndExpiredOriginal(t 
 		if got, err := lens.ReadUserInventory(t.Context(), scim.SnapshotBudget{Resources: 1, Bytes: 1}); err == nil || !reflect.DeepEqual(got, DirectoryUserInventory{}) {
 			t.Fatal("unusable original disclosed User inventory", err)
 		}
+		if got, err := lens.ReadUsersByResourceIDs(t.Context(), []string{"not-canonical"}, scim.SnapshotBudget{Resources: 1, Bytes: 1}); err == nil || !reflect.DeepEqual(got, DirectoryUserInventory{}) {
+			t.Fatal("unusable original disclosed targeted User inventory", err)
+		}
 		if got, err := lens.ReadGroupEdgeStates(t.Context(), []DirectoryGroupRoleEdge{{}}); err == nil || got != nil {
 			t.Fatal("unusable original disclosed Group edges", err)
 		}
@@ -36,6 +39,9 @@ func TestDirectoryGroupPreviewReadLensRejectsMissingForeignAndExpiredOriginal(t 
 	for _, ctx := range []context.Context{nil, cancelled} {
 		if got, err := lens.ReadUserInventory(ctx, scim.SnapshotBudget{Resources: 1, Bytes: 1}); err == nil || !reflect.DeepEqual(got, DirectoryUserInventory{}) {
 			t.Fatal("unusable context disclosed User inventory", err)
+		}
+		if got, err := lens.ReadUsersByResourceIDs(ctx, []string{"not-canonical"}, scim.SnapshotBudget{Resources: 1, Bytes: 1}); err == nil || !reflect.DeepEqual(got, DirectoryUserInventory{}) {
+			t.Fatal("unusable context disclosed targeted User inventory", err)
 		}
 		if got, err := lens.ReadGroupEdgeStates(ctx, []DirectoryGroupRoleEdge{{}}); err == nil || got != nil {
 			t.Fatal("unusable context disclosed Group edges", err)

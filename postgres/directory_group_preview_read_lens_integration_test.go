@@ -203,6 +203,11 @@ func TestDirectoryGroupPreviewReadLensDeniesDriftWithoutDisclosingResults(t *tes
 			if users, err := lens.ReadUserInventory(f.ctx, budget); err == nil || !reflect.DeepEqual(users, DirectoryUserInventory{}) {
 				t.Fatal("changed original disclosed User inventory", err)
 			}
+			for _, selection := range [][]string{{member.ResourceID}, {member.ResourceID, groupID(t, group)}} {
+				if users, err := lens.ReadUsersByResourceIDs(f.ctx, selection, budget); err == nil || !reflect.DeepEqual(users, DirectoryUserInventory{}) {
+					t.Fatal("changed original disclosed targeted Users or an overflow result", err)
+				}
+			}
 			if states, err := lens.ReadGroupEdgeStates(f.ctx, []DirectoryGroupRoleEdge{{GroupID: groupID(t, group), MemberResourceID: member.ResourceID, UserID: member.UserID}}); err == nil || states != nil {
 				t.Fatal("changed original disclosed Group edges", err)
 			}
@@ -241,95 +246,112 @@ func (b *directoryGroupPreviewOwnerBarrier) TraceQueryEnd(ctx context.Context, _
 }
 
 func TestDirectoryGroupPreviewReadLensFinalOwnerRecheckRejectsConcurrentProjection(t *testing.T) {
-	f, ordinary := nativeGroupsFixture(t)
-	installDirectorySourceEpoch(t, f)
-	createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerOriginalOne", "")
-	createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerOriginalTwo", "")
-	observation, err := ordinary.ObserveDirectorySource(f.ctx, f.config.Scope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	budget := scim.SnapshotBudget{Resources: 1, Bytes: f.config.Limits.SnapshotBytes}
-	first, err := ordinary.ReadDirectoryGroupInventoryPage(f.ctx, observation, budget)
-	if err != nil || first.Complete {
-		t.Fatal(err)
-	}
-	retained, err := ordinary.SealDirectoryGroupInventoryPageCursor(f.ctx, first.Next)
-	if err != nil {
-		t.Fatal(err)
-	}
-	barrier := &directoryGroupPreviewOwnerBarrier{entered: make(chan struct{}), release: make(chan struct{})}
-	var release sync.Once
-	unblock := func() { release.Do(func() { close(barrier.release) }) }
-	defer unblock()
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
-		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
-		c.ConnConfig.Tracer = barrier
-		return nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if err := pool.Close(ctx); err != nil {
-			t.Error("preview owner-check pool cleanup", err)
-		}
-	}()
-	native, err := NewService(pool, f.config, f.keys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	groups, err := NewGroupsService(native, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, lens, err := groups.ContinueSealedDirectoryGroupInventoryPageWithPreviewReads(f.ctx, retained, budget)
-	if err != nil {
-		t.Fatal(err)
-	}
-	barrier.armed.Store(true)
-	type outcome struct {
-		epoch DirectorySourceEpoch
-		err   error
-	}
-	results := make(chan outcome, 1)
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
-		epoch, err := lens.ReadSourceEpoch(f.ctx)
-		results <- outcome{epoch, err}
-	}()
-	defer func() {
-		unblock()
-		select {
-		case <-finished:
-		case <-f.ctx.Done():
-			t.Error("preview owner-check reader did not terminate")
-		}
-	}()
-	select {
-	case <-barrier.entered:
-	case got := <-results:
-		t.Fatal("final source-owner recheck was not reached", got.err)
-	case <-f.ctx.Done():
-		t.Fatal("final source-owner recheck timed out")
-	}
-	// This normal native projection changes only the inventory epoch, not any
-	// owner/configuration version being checked by the paused reader.
-	createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerConcurrentCommit", "")
-	before := directoryGroupInventoryState(t, f)
-	unblock()
-	select {
-	case got := <-results:
-		if got.err == nil || got.epoch != (DirectorySourceEpoch{}) {
-			t.Fatal("projection committed during owner checks disclosed the stale original epoch", got.err)
-		}
-	case <-f.ctx.Done():
-		t.Fatal("final source-owner recheck did not finish")
-	}
-	if directoryGroupInventoryState(t, f) != before {
-		t.Fatal("denied final source check changed native state")
+	for _, operation := range []string{"epoch", "targeted Users", "targeted resource overflow", "targeted byte overflow"} {
+		t.Run(operation, func(t *testing.T) {
+			f, ordinary := nativeGroupsFixture(t)
+			installDirectorySourceEpoch(t, f)
+			member, _ := createDirectoryObservedUser(t, f, "GroupLensOwnerMember")
+			other, _ := createDirectoryObservedUser(t, f, "GroupLensOwnerOtherMember")
+			createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerOriginalOne", "")
+			createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerOriginalTwo", "")
+			observation, err := ordinary.ObserveDirectorySource(f.ctx, f.config.Scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			budget := scim.SnapshotBudget{Resources: 1, Bytes: f.config.Limits.SnapshotBytes}
+			first, err := ordinary.ReadDirectoryGroupInventoryPage(f.ctx, observation, budget)
+			if err != nil || first.Complete {
+				t.Fatal(err)
+			}
+			retained, err := ordinary.SealDirectoryGroupInventoryPageCursor(f.ctx, first.Next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			barrier := &directoryGroupPreviewOwnerBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+			var release sync.Once
+			unblock := func() { release.Do(func() { close(barrier.release) }) }
+			defer unblock()
+			pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+				c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
+				c.ConnConfig.Tracer = barrier
+				return nil
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel()
+				if err := pool.Close(ctx); err != nil {
+					t.Error("preview owner-check pool cleanup", err)
+				}
+			}()
+			native, err := NewService(pool, f.config, f.keys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			groups, err := NewGroupsService(native, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, lens, err := groups.ContinueSealedDirectoryGroupInventoryPageWithPreviewReads(f.ctx, retained, budget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			barrier.armed.Store(true)
+			type outcome struct {
+				epoch DirectorySourceEpoch
+				users DirectoryUserInventory
+				err   error
+			}
+			results := make(chan outcome, 1)
+			finished := make(chan struct{})
+			go func() {
+				defer close(finished)
+				var result outcome
+				switch operation {
+				case "epoch":
+					result.epoch, result.err = lens.ReadSourceEpoch(f.ctx)
+				case "targeted Users":
+					result.users, result.err = lens.ReadUsersByResourceIDs(f.ctx, []string{member.ResourceID}, budget)
+				case "targeted resource overflow":
+					result.users, result.err = lens.ReadUsersByResourceIDs(f.ctx, []string{member.ResourceID, other.ResourceID}, budget)
+				case "targeted byte overflow":
+					result.users, result.err = lens.ReadUsersByResourceIDs(f.ctx, []string{member.ResourceID}, scim.SnapshotBudget{Resources: 1, Bytes: 1})
+				}
+				results <- result
+			}()
+			defer func() {
+				unblock()
+				select {
+				case <-finished:
+				case <-f.ctx.Done():
+					t.Error("preview owner-check reader did not terminate")
+				}
+			}()
+			select {
+			case <-barrier.entered:
+			case got := <-results:
+				t.Fatal("final source-owner recheck was not reached", got.err)
+			case <-f.ctx.Done():
+				t.Fatal("final source-owner recheck timed out")
+			}
+			// This normal native projection changes only the inventory epoch, not any
+			// owner/configuration version being checked by the paused reader.
+			createDirectoryInventoryGroup(t, f, ordinary, "GroupLensOwnerConcurrentCommit", "")
+			before := directoryGroupInventoryState(t, f)
+			unblock()
+			select {
+			case got := <-results:
+				if got.err == nil || got.epoch != (DirectorySourceEpoch{}) || !reflect.DeepEqual(got.users, DirectoryUserInventory{}) {
+					t.Fatal("projection committed during owner checks disclosed the stale original epoch", got.err)
+				}
+			case <-f.ctx.Done():
+				t.Fatal("final source-owner recheck did not finish")
+			}
+			if directoryGroupInventoryState(t, f) != before {
+				t.Fatal("denied final source check changed native state")
+			}
+		})
 	}
 }
