@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into a connection-local SCIM source epoch for reconciliation. Native
+  User and Group projection changes advance it in the same transaction;
+  rollback and exact replay leave it unchanged. Read it only with the
+  original bounded source observation. This does not select paging or repair.
+
 - Discover bounded, complete configured-source Groups under the original source
   observation, preserving native IDs, generations, commands, live ETags and
   explicit retained deletion revisions. Return only validated direct User/Group
