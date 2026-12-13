@@ -88,6 +88,55 @@ type directoryMappingState struct {
 	members        map[string]identity.UserID
 }
 
+// DirectoryGroupMappingObservation supplies an exact source partition/version,
+// discovered direct Group/User resource IDs and the actual observed local User
+// link. It is detached caller input, not proof of freshness, membership or
+// authority. IDs use DirectoryMappingConfig's bounded case-exact grammar.
+type DirectoryGroupMappingObservation struct {
+	TenantID       identity.TenantID
+	OrganizationID organization.ID
+	ProviderID     sso.ProviderID
+	ConnectionID   string
+	MappingVersion uint64
+	GroupID        string
+	MemberID       string
+	UserID         identity.UserID
+}
+
+// DirectoryGroupMappingTarget identifies the configured team and the exact
+// supplied local User link accepted by the immutable mapping policy. It is not
+// an intent, grant, role selection, receipt or proof that either target exists.
+type DirectoryGroupMappingTarget struct {
+	TeamID organization.ID
+	UserID identity.UserID
+}
+
+// SelectDirectoryGroupTarget selects a configured team only when the exact
+// source partition, mapping version, Group ID, member ID and actual local User
+// link agree with this mapper's immutable snapshot. The zero mapper and malformed
+// input return ErrInvalidMappingInput. Valid but different scope/version, unmapped
+// source IDs or a different User link return ErrMappingDenied. Every error returns
+// a zero target. There is no IO, reconfiguration, authorization or durable effect;
+// no SSO child, action, generation, command, receipt or cursor is manufactured.
+func (m DirectoryMapper) SelectDirectoryGroupTarget(observation DirectoryGroupMappingObservation) (DirectoryGroupMappingTarget, error) {
+	if m.state == nil || !directoryMappingID(string(observation.TenantID)) || !directoryMappingID(string(observation.OrganizationID)) ||
+		!directoryMappingProviderID(observation.ProviderID) || !directoryMappingID(observation.ConnectionID) || observation.MappingVersion == 0 ||
+		!directoryMappingID(observation.GroupID) || !directoryMappingID(observation.MemberID) || !directoryMappingID(string(observation.UserID)) {
+		return DirectoryGroupMappingTarget{}, ErrInvalidMappingInput
+	}
+	state := m.state
+	if observation.TenantID != state.tenantID || observation.OrganizationID != state.organizationID ||
+		observation.ProviderID != state.providerID || observation.ConnectionID != state.connectionID || observation.MappingVersion != state.mappingVersion {
+		return DirectoryGroupMappingTarget{}, ErrMappingDenied
+	}
+	teamID, groupMapped := state.groups[observation.GroupID]
+	userID, memberMapped := state.members[observation.MemberID]
+	if !groupMapped || !memberMapped || userID != observation.UserID {
+		return DirectoryGroupMappingTarget{}, ErrMappingDenied
+	}
+	return DirectoryGroupMappingTarget{TeamID: teamID, UserID: userID}, nil
+}
+
 // DirectoryMembershipIntent is detached policy output for one original SSO
 // child. CommandID, GroupID, MemberID and Action preserve the source exactly;
 // TeamID and UserID are explicit configuration selections. None grants current
@@ -237,6 +286,12 @@ func (DirectoryMembershipBatch) Format(s fmt.State, _ rune) {
 func (DirectoryMembershipIntent) Format(s fmt.State, _ rune) {
 	_, _ = s.Write([]byte("scimorganization.DirectoryMembershipIntent(redacted)"))
 }
+func (DirectoryGroupMappingObservation) Format(s fmt.State, _ rune) {
+	_, _ = s.Write([]byte("scimorganization.DirectoryGroupMappingObservation(redacted)"))
+}
+func (DirectoryGroupMappingTarget) Format(s fmt.State, _ rune) {
+	_, _ = s.Write([]byte("scimorganization.DirectoryGroupMappingTarget(redacted)"))
+}
 
 func (DirectoryMappingConfig) LogValue() slog.Value {
 	return slog.StringValue("scimorganization.DirectoryMappingConfig(redacted)")
@@ -249,6 +304,12 @@ func (DirectoryMembershipBatch) LogValue() slog.Value {
 }
 func (DirectoryMembershipIntent) LogValue() slog.Value {
 	return slog.StringValue("scimorganization.DirectoryMembershipIntent(redacted)")
+}
+func (DirectoryGroupMappingObservation) LogValue() slog.Value {
+	return slog.StringValue("scimorganization.DirectoryGroupMappingObservation(redacted)")
+}
+func (DirectoryGroupMappingTarget) LogValue() slog.Value {
+	return slog.StringValue("scimorganization.DirectoryGroupMappingTarget(redacted)")
 }
 
 func (DirectoryMappingConfig) MarshalJSON() ([]byte, error) {
@@ -269,5 +330,17 @@ func (DirectoryMembershipIntent) MarshalJSON() ([]byte, error) {
 	return nil, ErrSensitiveSerialization
 }
 func (DirectoryMembershipIntent) MarshalText() ([]byte, error) {
+	return nil, ErrSensitiveSerialization
+}
+func (DirectoryGroupMappingObservation) MarshalJSON() ([]byte, error) {
+	return nil, ErrSensitiveSerialization
+}
+func (DirectoryGroupMappingObservation) MarshalText() ([]byte, error) {
+	return nil, ErrSensitiveSerialization
+}
+func (DirectoryGroupMappingTarget) MarshalJSON() ([]byte, error) {
+	return nil, ErrSensitiveSerialization
+}
+func (DirectoryGroupMappingTarget) MarshalText() ([]byte, error) {
 	return nil, ErrSensitiveSerialization
 }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add read-only configured Group target selection for an exact source
+  partition/version and an actual local User link matching the snapshotted
+  member mapping. Deny mismatches with no output or effects; protect implicit
+  formatting, logging and serialization without changing batch mapping.
+
 - Add explicit ordered mixed mapping for User, Group membership and Group role
   intents. Preserve the original source envelope and fail the entire mapping
   on conflicting policies or an unselected child; leave execution to SSO.

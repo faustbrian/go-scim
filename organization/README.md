@@ -12,6 +12,28 @@ original SSO scope, predecessor, source IDs and child command IDs.
 Mapping is a policy decision, not proof of an installed source, current
 membership or a durable write.
 
+`SelectDirectoryGroupTarget` is the read-only selection seam for discovered
+direct Group/User edges. Supply `DirectoryGroupMappingObservation` with the exact
+tenant, organization, provider, connection and mapping version, discovered
+`GroupID` and `MemberID`, and the actual observed local `UserID` link. It returns
+a `DirectoryGroupMappingTarget` containing the configured team and that same
+local User only when every scope field and both case-exact source mappings
+agree. It never substitutes the configured User for a different actual link.
+Configuration remains the immutable snapshot created by `NewDirectoryMapper`.
+
+Zero mappers or malformed observations return `ErrInvalidMappingInput`;
+well-formed different scopes or versions, unmapped sources and different local
+User links return `ErrMappingDenied`. Every error returns a zero target. The
+same 128-byte identifier grammar and 1..1,000-entry configuration bounds apply.
+Observation and target values redact formatting and structured logging and
+reject implicit JSON and text serialization with `ErrSensitiveSerialization`.
+
+This lookup creates no action, synthetic SSO child, command or receipt, and does
+not establish live membership, target existence or source authority. Obtain
+fresh authoritative source and local-link evidence separately. Nested Groups,
+role mapping and source-attributed organization contribution inventory remain
+separate; selection does not authorize drift repair or change `MapDirectoryDelta`.
+
 To compose with SSO, construct `DirectoryReconciler` with the mapper and
 the deployment's authorized native `DirectoryMembershipExecutor`. The
 reconciler maps the complete batch before calling the executor and validates
