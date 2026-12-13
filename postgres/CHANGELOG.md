@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Seal bounded native Group inventory continuations for server-side custody
+  across processes. Retain the original source scope, epoch and deadline under
+  a purpose distinct from User cursors.
+
 - Seal a native User-page cursor for server-side retention and restore it
   after a process restart. Preserve the original authority, epoch, keyset
   and deadline; continuation still requires current native checks.
