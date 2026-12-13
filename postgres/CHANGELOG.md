@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Seal a native User-page cursor for server-side retention and restore it
+  after a process restart. Preserve the original authority, epoch, keyset
+  and deadline; continuation still requires current native checks.
+
 - Read bounded native Group inventory pages with an opaque typed
   continuation. Retain direct member references and explicit tombstones
   without expanding nested Groups. Changed authority or epoch returns no
