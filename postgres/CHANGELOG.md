@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Discover one bounded, complete configured-source User inventory under the
+  original source observation. Preserve exact resource and local identities,
+  explicit state, retained deletion revisions, generations and command IDs;
+  deny stale authority and return no prefix on count, byte or read failures.
+
 - Add a native standalone PATCH provenance cutover source for primaries that
   already retain password-change or signup input disposition. Preserve the
   original migration identity and behavior for existing installations.

@@ -1170,6 +1170,23 @@ retained-deletion states with exact revisions. A missing or changed mapping
 or an omitted activity flag returns an unproven entry, never a reason to
 withdraw a local grant. A failed read returns no usable report.
 
+`ReadDirectoryUserInventory` discovers the configured connection's retained
+Users without prior IDs, using the same original source observation. The
+primary repeatable-read inventory includes explicit active/inactive Users,
+canonical retained deletions, and unproven activity. It preserves each exact
+resource ID, persisted local user ID, state, native revision, resource generation
+and last command ID. Live ETags and command IDs need not be equal; an unproven
+activity state has no state revision. None is a collection revision.
+
+Supply a positive `scim.SnapshotBudget` within the configured snapshot limits.
+`Resources` counts every retained User row, including tombstones, and `Bytes`
+counts their stored Resource JSON bytes before decoding. A count or byte excess
+returns `Complete=false` with no Users, not a prefix. A complete empty inventory
+is only an observation, never withdrawal authority. Both complete and
+over-budget results require a fresh owner recheck within the original deadline.
+This adds no synchronization generation, cursor, finalize operation, HTTP route,
+background runner or permission decision.
+
 For a role-bearing child, bind the original source, Group edge and exact
 organization grant/role fields. `LockDirectoryGroupRole` orders the
 directory, organization and source checks before the organization's role
