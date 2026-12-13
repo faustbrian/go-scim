@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Read bounded native User inventory pages with an opaque typed continuation.
+  Preserve the original authority, deadline, source epoch and resource-ID
+  order. Changed authority or epoch returns no page or successor. Existing
+  complete snapshot reads remain unchanged.
+
 - Opt into a connection-local SCIM source epoch for reconciliation. Native
   User and Group projection changes advance it in the same transaction;
   rollback and exact replay leave it unchanged. Read it only with the
