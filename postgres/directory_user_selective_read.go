@@ -10,6 +10,21 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// ValidateDirectoryUserInventoryBudget checks both positive budget fields
+// against the native service's frozen configured snapshot limits. It performs
+// no IO or authority checks and grants no permission to read or apply results.
+// A nil or unconfigured owner returns Forbidden; an invalid budget returns
+// InvalidInput with the same field as the native inventory readers.
+func (s *GroupsService) ValidateDirectoryUserInventoryBudget(budget scim.SnapshotBudget) error {
+	if s == nil || s.native == nil || s.native.config == nil {
+		return identity.ForbiddenError{}
+	}
+	if !validNativeSnapshotBudget(s.native.config().Limits, budget) {
+		return identity.InvalidInputError{Field: "scim_snapshot_budget"}
+	}
+	return nil
+}
+
 // ReadDirectoryUsersByResourceIDs reads only 1..128 distinct canonical User
 // resource IDs under the exact original source and expected connection epoch.
 // Install DirectorySourceEpochMigrationSource first. Found entries retain input

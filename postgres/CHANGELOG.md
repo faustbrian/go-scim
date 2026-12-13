@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Validate configured User inventory budgets without IO or source authority,
+  including before an empty or over-budget preview skips native reads.
+
 - Read only explicitly selected native User resource IDs for a bounded Group
   preview under its original source and epoch. Preserve requested order and
   native state/identity metadata without charging unrelated retained Users;
