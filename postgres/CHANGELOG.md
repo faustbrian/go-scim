@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Read bounded native Group inventory pages with an opaque typed
+  continuation. Retain direct member references and explicit tombstones
+  without expanding nested Groups. Changed authority or epoch returns no
+  page or successor. Existing complete snapshot reads remain unchanged.
+
 - Read bounded native User inventory pages with an opaque typed continuation.
   Preserve the original authority, deadline, source epoch and resource-ID
   order. Changed authority or epoch returns no page or successor. Existing
