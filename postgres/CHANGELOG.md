@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let a restored Group preview read bounded attribution under its exact
+  original source and epoch without exporting write-capable observation.
+
 - Seal bounded native Group inventory continuations for server-side custody
   across processes. Retain the original source scope, epoch and deadline under
   a purpose distinct from User cursors.
