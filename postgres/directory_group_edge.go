@@ -202,35 +202,46 @@ func directoryGroupEdgeResource(wire []byte, id, kind string) (scim.Resource, er
 }
 
 func directoryGroupEdgePresent(resource scim.Resource, userID, baseURL string) (bool, error) {
+	members, err := directoryGroupEdgeMembers(resource, baseURL)
+	if err != nil {
+		return false, err
+	}
+	for _, member := range members {
+		if member.Type == "User" && member.ResourceID == userID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func directoryGroupEdgeMembers(resource scim.Resource, baseURL string) ([]DirectoryGroupMemberReference, error) {
 	raw, exists := resource.Attributes["members"]
 	if !exists {
-		return false, nil
+		return nil, nil
 	}
 	members, ok := raw.([]any)
 	if !ok || len(members) > scim.DefaultGroupMembers {
-		return false, identity.ForbiddenError{}
+		return nil, identity.ForbiddenError{}
 	}
-	found := false
+	references := make([]DirectoryGroupMemberReference, 0, len(members))
 	seen := make(map[string]bool, len(members))
 	for _, raw := range members {
 		member, ok := raw.(map[string]any)
 		if !ok {
-			return false, identity.ForbiddenError{}
+			return nil, identity.ForbiddenError{}
 		}
 		id, _ := member["value"].(string)
 		kind, _ := member["type"].(string)
 		ref, _ := member["$ref"].(string)
 		if _, err := identity.ParseSubjectID(id); err != nil || kind != "User" && kind != "Group" || ref != baseURL+"/"+kind+"s/"+id {
-			return false, identity.ForbiddenError{}
+			return nil, identity.ForbiddenError{}
 		}
 		key := kind + "\x00" + strings.ToLower(id)
 		if seen[key] {
-			return false, identity.ForbiddenError{}
+			return nil, identity.ForbiddenError{}
 		}
 		seen[key] = true
-		if kind == "User" && id == userID {
-			found = true
-		}
+		references = append(references, DirectoryGroupMemberReference{ResourceID: id, Type: kind})
 	}
-	return found, nil
+	return references, nil
 }

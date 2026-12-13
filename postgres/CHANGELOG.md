@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Discover bounded, complete configured-source Groups under the original source
+  observation, preserving native IDs, generations, commands, live ETags and
+  explicit retained deletion revisions. Return only validated direct User/Group
+  references without nested expansion or local identity inference; enforce raw
+  byte and resource budgets without prefixes and recheck unchanged authority.
+  Redact inventory formatting and reject accidental JSON serialization.
+
 - Discover one bounded, complete configured-source User inventory under the
   original source observation. Preserve exact resource and local identities,
   explicit state, retained deletion revisions, generations and command IDs;

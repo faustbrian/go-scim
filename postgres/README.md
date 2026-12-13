@@ -1187,6 +1187,28 @@ over-budget results require a fresh owner recheck within the original deadline.
 This adds no synchronization generation, cursor, finalize operation, HTTP route,
 background runner or permission decision.
 
+`ReadDirectoryGroupInventory` discovers the same configured source's retained
+Groups without prior Group IDs. Supply the original `DirectorySourceObservation`
+and a positive `scim.SnapshotBudget` within configured limits. Its primary
+repeatable-read snapshot preflights an ordered count+1 prefix and raw stored JSON
+bytes before decoding. Both complete and over-budget results require a fresh
+owner recheck within the original deadline, without renewing source authority.
+Count or byte excess returns `Complete=false` with nil `Groups`, never a prefix.
+Read, storage or authority failures return no usable inventory.
+
+Each Group preserves its exact resource ID, native generation and last command
+ID. `Deleted` identifies only an explicit retained canonical tombstone; its
+revision is the quoted delete command. A live Group retains its canonical ETag,
+which need not equal its last command. `Members` contains validated direct
+resource references with exact `User` or `Group` types, not local identity links
+or effective grants. Nested Groups are not expanded. Use
+`ReadDirectoryGroupEdgeStates` to verify an exact local User link and current live
+direct membership before using the existing fenced effect owners. Inventory
+values redact formatting and reject JSON serialization to avoid accidental
+identifier disclosure. An empty Group, a complete empty inventory, or an omitted
+Group is not removal authority. There is no collection revision, cursor,
+scheduler, new route, schema, repair, permission or event owner.
+
 For a role-bearing child, bind the original source, Group edge and exact
 organization grant/role fields. `LockDirectoryGroupRole` orders the
 directory, organization and source checks before the organization's role
