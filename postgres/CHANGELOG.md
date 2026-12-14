@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt into named managed token revocation with a native browser cookie and
+  stored synchronizer. Keep fresh credential-policy and original-session Work
+  fences, exact no-secret retries, sibling authority and existing bearer calls
+  unchanged; never issue a replacement credential.
+
 - Validate configured User inventory budgets without IO or source authority,
   including before an empty or over-budget preview skips native reads.
 

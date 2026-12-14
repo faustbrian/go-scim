@@ -6,6 +6,7 @@ import (
 	"time"
 
 	identity "github.com/faustbrian/go-identity"
+	"github.com/faustbrian/go-identity/session"
 	organization "github.com/faustbrian/go-organization"
 	scim "github.com/faustbrian/go-scim"
 )
@@ -40,12 +41,16 @@ type ConnectionTokenRevokeResult struct {
 // and explicitly allow org:scim-credentials. No caller key or bearer is returned;
 // retry cannot renew the original authority deadline or change its target.
 func (s *ManagedConnectionService) PrepareConnectionTokenRevoke(ctx context.Context, request ConnectionTokenRevokePreparationRequest) (identity.Command, error) {
+	return s.prepareConnectionTokenRevoke(ctx, request, nil)
+}
+
+func (s *ManagedConnectionService) prepareConnectionTokenRevoke(ctx context.Context, request ConnectionTokenRevokePreparationRequest, cookie *managedCookieAuthority) (identity.Command, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return identity.Command{}, ErrInvalidConfiguration
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, coordinator, scope, selector, intent, err := s.prepareManagedTokenRevokeCall(ctx, request)
+	p, coordinator, scope, selector, intent, err := s.prepareManagedTokenRevokeCall(ctx, request, cookie)
 	if err != nil {
 		return identity.Command{}, err
 	}
@@ -61,11 +66,14 @@ func (s *ManagedConnectionService) PrepareConnectionTokenRevoke(ctx context.Cont
 	if err != nil {
 		return identity.Command{}, err
 	}
+	if err := p.requireCookieOriginalSession(input); err != nil {
+		return identity.Command{}, err
+	}
 	command, err := p.originalCommand(input)
 	if err != nil {
 		return identity.Command{}, err
 	}
-	if err := s.recheckManagedTokenRevokeAdmin(ctx, request.Authentication, p.admin, p.view); err != nil {
+	if err := p.recheckAdmin(ctx); err != nil {
 		return identity.Command{}, err
 	}
 	return command, nil
@@ -80,6 +88,10 @@ func (s *ManagedConnectionService) PrepareConnectionTokenRevoke(ctx context.Cont
 // Current/final fresh administrator permission is mandatory even on replay.
 // Directory resources, contributions, mappings and sibling grants are untouched.
 func (s *ManagedConnectionService) ConnectionTokenRevoke(ctx context.Context, request ConnectionTokenRevokeRequest) (ConnectionTokenRevokeResult, error) {
+	return s.connectionTokenRevoke(ctx, request, nil)
+}
+
+func (s *ManagedConnectionService) connectionTokenRevoke(ctx context.Context, request ConnectionTokenRevokeRequest, cookie *managedCookieAuthority) (ConnectionTokenRevokeResult, error) {
 	if s == nil || s.writer == nil || ctx == nil {
 		return ConnectionTokenRevokeResult{}, ErrInvalidConfiguration
 	}
@@ -89,7 +101,7 @@ func (s *ManagedConnectionService) ConnectionTokenRevoke(ctx context.Context, re
 		return ConnectionTokenRevokeResult{}, identity.InvalidInputError{Field: "command"}
 	}
 	preparation := ConnectionTokenRevokePreparationRequest{Authentication: request.Authentication, ConnectionID: request.ConnectionID, ExpectedVersion: request.ExpectedVersion, TokenID: request.TokenID}
-	p, coordinator, scope, selector, intent, err := s.prepareManagedTokenRevokeCall(ctx, preparation)
+	p, coordinator, scope, selector, intent, err := s.prepareManagedTokenRevokeCall(ctx, preparation, cookie)
 	if err != nil {
 		return ConnectionTokenRevokeResult{}, err
 	}
@@ -105,31 +117,43 @@ func (s *ManagedConnectionService) ConnectionTokenRevoke(ctx context.Context, re
 	if err != nil {
 		return ConnectionTokenRevokeResult{}, err
 	}
+	if err := p.requireCookieOriginalSession(input); err != nil {
+		return ConnectionTokenRevokeResult{}, err
+	}
 	if err := p.acceptCommand(input, request.Command); err != nil {
 		return ConnectionTokenRevokeResult{}, err
 	}
 	if err := p.execute(ctx, coordinator); err != nil {
 		return ConnectionTokenRevokeResult{}, err
 	}
-	if err := s.recheckManagedTokenRevokeAdmin(ctx, request.Authentication, p.admin, p.view); err != nil {
+	if err := p.recheckAdmin(ctx); err != nil {
 		return ConnectionTokenRevokeResult{}, err
 	}
 	return ConnectionTokenRevokeResult{Propagation: scim.Revoked}, nil
 }
 
-func (s *ManagedConnectionService) managedTokenRevokeAdmin(ctx context.Context, request ConnectionTokenRevokePreparationRequest) (managedAdmin, organization.View, error) {
+func (s *ManagedConnectionService) managedTokenRevokeAdmin(ctx context.Context, request ConnectionTokenRevokePreparationRequest, cookie *managedCookieAuthority) (managedAdmin, organization.View, error) {
 	if _, err := scim.ParseConnectionID(string(request.ConnectionID)); err != nil || request.ExpectedVersion == 0 || request.ExpectedVersion == math.MaxUint64 {
 		return managedAdmin{}, organization.View{}, identity.InvalidInputError{Field: "connection_version"}
 	}
 	if _, err := scim.ParseTokenID(string(request.TokenID)); err != nil {
 		return managedAdmin{}, organization.View{}, identity.InvalidInputError{Field: "token_id"}
 	}
-	admin, err := s.authenticateManagedAdmin(ctx, request.Authentication)
+	kind := session.CredentialBearer
+	if cookie != nil {
+		kind = session.CredentialCookie
+	}
+	admin, err := s.authenticateManagedAdminTransport(ctx, request.Authentication, kind)
 	if err != nil {
 		return managedAdmin{}, organization.View{}, err
 	}
 	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
 		return managedAdmin{}, organization.View{}, err
+	}
+	if cookie != nil {
+		if err := cookie.requireCurrent(admin); err != nil {
+			return managedAdmin{}, organization.View{}, err
+		}
 	}
 	var org organization.ID
 	if err := s.pool.Raw().QueryRow(ctx, managedConnectionOrganizationSQL, string(admin.tenant), string(request.ConnectionID)).Scan(&org); err != nil {
@@ -147,9 +171,13 @@ func requireManagedTokenRevokeFreshness(admin managedAdmin, now time.Time) error
 	return nil
 }
 
-func (s *ManagedConnectionService) recheckManagedTokenRevokeAdmin(ctx context.Context, auth organization.Authentication, admin managedAdmin, view organization.View) error {
-	if err := s.recheckManagedAdmin(ctx, auth, admin, view, "org:scim-credentials"); err != nil {
+func (p *managedTokenRevokePhase) recheckAdmin(ctx context.Context) error {
+	kind := session.CredentialBearer
+	if p.cookie != nil {
+		kind = session.CredentialCookie
+	}
+	if err := p.service.recheckManagedAdminTransport(ctx, p.request.Authentication, p.admin, p.view, "org:scim-credentials", kind); err != nil {
 		return err
 	}
-	return requireManagedTokenRevokeFreshness(admin, time.Now().UTC())
+	return requireManagedTokenRevokeFreshness(p.admin, time.Now().UTC())
 }

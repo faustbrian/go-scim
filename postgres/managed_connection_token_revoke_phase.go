@@ -42,6 +42,7 @@ type managedTokenRevokePhase struct {
 	request        ConnectionTokenRevokePreparationRequest
 	admin          managedAdmin
 	view           organization.View
+	cookie         *managedCookieAuthority
 	keys           kernel.RequestKeyConfig
 	registry       *kernel.ContributorRegistry
 	input          managedTokenRevokeInput
@@ -79,28 +80,34 @@ func (p *managedTokenRevokePhase) caller(resourceType, target string) authorizat
 	}}
 }
 
-func (s *ManagedConnectionService) prepareManagedTokenRevokeCall(ctx context.Context, request ConnectionTokenRevokePreparationRequest) (*managedTokenRevokePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
+func (s *ManagedConnectionService) prepareManagedTokenRevokeCall(ctx context.Context, request ConnectionTokenRevokePreparationRequest, cookie *managedCookieAuthority) (*managedTokenRevokePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
 	bad := func(err error) (*managedTokenRevokePhase, *kernel.Coordinator, kernel.RequestKeyScope, kernel.CanonicalRequestKey, identity.RequestIntent, error) {
 		return nil, nil, kernel.RequestKeyScope{}, kernel.CanonicalRequestKey{}, identity.RequestIntent{}, err
 	}
-	admin, view, err := s.managedTokenRevokeAdmin(ctx, request)
+	admin, view, err := s.managedTokenRevokeAdmin(ctx, request, cookie)
 	if err != nil {
 		return bad(err)
 	}
 	writer := s.writer()
-	p := &managedTokenRevokePhase{service: s, writer: writer, request: request, admin: admin, view: view, keys: writer.keys}
+	p := &managedTokenRevokePhase{service: s, writer: writer, request: request, admin: admin, view: view, keys: writer.keys, cookie: cookie}
 	namespace := sha256.Sum256([]byte("scim-managed-token-revoke-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-token-revoke-" + base64.RawURLEncoding.EncodeToString(namespace[:])
 	coordinator, err := p.compose()
 	if err != nil {
 		return bad(identity.UnavailableError{})
 	}
-	intent, err := identity.NewRequestIntent([]identity.FeatureField{
+	fields := []identity.FeatureField{
 		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(request.ConnectionID)}},
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: request.ExpectedVersion}},
 		{Name: "token", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(request.TokenID)}},
 		{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: writer.config.Provisioning.ConfigurationID}},
-	})
+	}
+	// Keep the bearer intent bytes and canonical target selector unchanged.
+	// A cookie caller cannot recover the other transport's retained original.
+	if cookie != nil {
+		fields = append(fields, identity.FeatureField{Name: "transport", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "cookie"}})
+	}
+	intent, err := identity.NewRequestIntent(fields)
 	if err != nil {
 		return bad(err)
 	}

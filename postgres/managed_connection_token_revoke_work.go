@@ -8,6 +8,7 @@ import (
 
 	identity "github.com/faustbrian/go-identity"
 	kernel "github.com/faustbrian/go-identity/postgres"
+	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 )
 
 func (p *managedTokenRevokePhase) execute(ctx context.Context, coordinator *kernel.Coordinator) error {
@@ -87,6 +88,13 @@ func (p *managedTokenRevokePhase) CheckFeatureCommit(ctx context.Context, work k
 	// original authority or extends its <=20-second deadline.
 	if err := requireManagedCreateAuthority(ctx, work, p, p.source, p.writer.config.SessionStorage, p.input.Authority, p.admin); err != nil {
 		return err
+	}
+	if p.cookie != nil {
+		// The original session fingerprint and native owner locks are already
+		// fenced above; the synchronizer check shares that exact Work/session.
+		if err := sessionpg.RequireCSRF(ctx, work, p.writer.config.SessionStorage, p.admin.session.Session, p.cookie.token, p.cookie.key); err != nil {
+			return err
+		}
 	}
 	rows, err := work.Query(ctx, managedTokenRevokeFenceSQL, scopeArgs(p.source.config().Scope)...)
 	if err != nil {
