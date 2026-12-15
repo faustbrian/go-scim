@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Define the detached connection reconciliation request and result. Keep dry
+  run and apply distinct, bind results to the selected connection version, and
+  distinguish pagination from original-operation recovery.
+
 - Add an immutable opt-in Group-only Bulk capability profile for admitted
   ServiceProviderConfig, using the mounted executor's validated limits.
   Preserve selected resource capabilities and default no-Bulk discovery;
