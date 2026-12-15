@@ -52,6 +52,16 @@ its bearer once; retry, Get and List return only the safe record. Keep the
 bearer with the exact directory provider and use it with
 `ExecuteManagedProvisioning` for User Create, Get, List and conditional Delete.
 
+For read-only drift inspection, install the existing Groups and organization
+directory-membership histories and then `ManagedConnectionReconcileResultMigrationSource`
+after the identity command and managed connection histories. Select
+`NewManagedConnectionCookieReconciler` with the native managed connection
+service and retained synchronizer keys. Pass the original browser session,
+stored synchronizer, exact request key, expected connection version and
+bounded dry-run page selector. An exact authorized retry returns its original
+result instead of rescanning resources. Use a distinct request key for the
+next page. Dry-run results never authorize or apply repairs.
+
 `ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
 it does not activate an administrator operation. Apply its unused, increasing
 versions after `ManagedConnectionsMigrationSource`: create empty admission

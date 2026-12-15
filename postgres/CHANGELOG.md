@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preview managed SCIM connection drift using the original browser session and
+  retry key. Retain the protected dry-run result without applying repairs.
+
 - Opt into named managed token revocation with a native browser cookie and
   stored synchronizer. Keep fresh credential-policy and original-session Work
   fences, exact no-secret retries, sibling authority and existing bearer calls
