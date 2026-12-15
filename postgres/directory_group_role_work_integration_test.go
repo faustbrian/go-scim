@@ -5,6 +5,7 @@ package scimpostgres
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,9 +85,21 @@ func (p *directoryGroupRoleWorkOwner) ApplyFeature(ctx context.Context, w kernel
 		sql = `UPDATE organization.organizations SET state='archived',version=version+1 WHERE organization_id='organization-a' AND $1::text<>''`
 	case "deadline":
 		p.observation.admission.connection.AuthorityValidUntil = time.Now().Add(-time.Second)
+	case "user-inactive":
+		sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','false')::text,'UTF8') WHERE resource_id=$1`
+	case "user-null":
+		sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','null')::text,'UTF8') WHERE resource_id=$1`
+	case "user-missing":
+		sql = `UPDATE scim.users SET resource=convert_to((convert_from(resource,'UTF8')::jsonb #- '{Attributes,active}')::text,'UTF8') WHERE resource_id=$1`
+	case "user-tombstone":
+		sql = `UPDATE scim.users SET resource=convert_to('null','UTF8'),deleted_at=clock_timestamp(),generation=generation+1 WHERE resource_id=$1`
 	}
 	if sql != "" {
-		if _, err := w.Exec(ctx, sql, p.edge.GroupID); err != nil {
+		target := p.edge.GroupID
+		if strings.HasPrefix(p.late, "user-") {
+			target = p.edge.UserID
+		}
+		if _, err := w.Exec(ctx, sql, target); err != nil {
 			return identity.FeatureReceipt{}, err
 		}
 	}
@@ -328,8 +341,15 @@ func TestDirectoryGroupRoleNativeWorkExactSourceAndRollback(t *testing.T) {
 	}
 }
 
-func verifyDirectoryGroupRoleWithdrawal(t *testing.T, f *nativeFixture, owner *directoryGroupRoleWorkOwner, coordinator *kernel.Coordinator, registry *kernel.ContributorRegistry) {
+func verifyDirectoryGroupRoleWithdrawal(t *testing.T, f *nativeFixture, owner *directoryGroupRoleWorkOwner, coordinator *kernel.Coordinator, registry *kernel.ContributorRegistry, modes ...string) {
 	t.Helper()
+	if len(modes) > 1 {
+		t.Fatal("ambiguous withdrawal fixture selection")
+	}
+	mode := ""
+	if len(modes) == 1 {
+		mode = modes[0]
+	}
 	group, err := owner.groups.Execute(f.ctx, groupRequest(f, scim.GroupGet, owner.edge.GroupID, "", "", ""))
 	if err != nil {
 		t.Fatal(err)
@@ -338,6 +358,27 @@ func verifyDirectoryGroupRoleWithdrawal(t *testing.T, f *nativeFixture, owner *d
 		t.Fatal("withdraw exact native Group edge", err)
 	}
 	owner.edge.Present = false
+	if mode != "" {
+		var sql string
+		switch mode {
+		case "default inactive", "selected inactive":
+			sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','false')::text,'UTF8') WHERE resource_id=$1`
+		case "default null", "selected null":
+			sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','null')::text,'UTF8') WHERE resource_id=$1`
+		case "selected missing":
+			sql = `UPDATE scim.users SET resource=convert_to((convert_from(resource,'UTF8')::jsonb #- '{Attributes,active}')::text,'UTF8') WHERE resource_id=$1`
+		case "default tombstone", "selected tombstone":
+			sql = `UPDATE scim.users SET resource=convert_to('null','UTF8'),deleted_at=clock_timestamp(),generation=generation+1 WHERE resource_id=$1`
+		default:
+			sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','true')::text,'UTF8') WHERE resource_id=$1`
+		}
+		if _, err := f.pool.Raw().Exec(f.ctx, sql, owner.edge.UserID); err != nil {
+			t.Fatal("select current native User projection state", err)
+		}
+		if strings.HasPrefix(mode, "late ") {
+			owner.late = "user-" + strings.TrimPrefix(mode, "late ")
+		}
+	}
 	owner.observation, err = owner.groups.ObserveDirectorySource(f.ctx, f.config.Scope)
 	if err != nil {
 		t.Fatal(err)
@@ -366,8 +407,55 @@ func verifyDirectoryGroupRoleWithdrawal(t *testing.T, f *nativeFixture, owner *d
 		}
 		fields = append(fields, f)
 	}
+	if mode != "" && !strings.HasPrefix(mode, "default ") {
+		marker, err := DirectoryGroupRoleActiveWithdrawalField(owner.edge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch mode {
+		case "selected wrong edge":
+			other := owner.edge
+			id, err := identity.NewSubjectID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			other.GroupID = string(id)
+			marker, err = DirectoryGroupRoleActiveWithdrawalField(other)
+			if err != nil {
+				t.Fatal(err)
+			}
+		case "selected malformed":
+			marker.Value.Bytes = marker.Value.Bytes[:31]
+		case "selected wrong kind":
+			marker.Value = identity.FeatureValue{Kind: identity.FeatureText, Text: "active"}
+		}
+		fields = append(fields, marker)
+	}
 	command, plan := directoryGroupRoleWorkCommand(t, f, coordinator, registry, owner, fields)
+	before := directoryGroupRoleWithdrawalState(t, f)
+	beforeFinalCalls := owner.finalCalls
+	var auditsBefore int
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*) FROM audit.identity_command_bindings`).Scan(&auditsBefore); err != nil {
+		t.Fatal(err)
+	}
 	out, err := executeDirectorySourceWork(f.ctx, coordinator, command, plan)
+	wantCommit := mode == "" || mode == "selected active" || strings.HasPrefix(mode, "default ")
+	if !wantCommit {
+		if err == nil || out.Outcome == identity.CommitOutcomeCommitted {
+			t.Fatal("active-only withdrawal accepted unproven current native User state", mode, out.Outcome, err)
+		}
+		if directoryGroupRoleWithdrawalState(t, f) != before {
+			t.Fatal("denied withdrawal changed role, membership, authorization, event or native projection state")
+		}
+		if strings.HasPrefix(mode, "late ") && owner.finalCalls != beforeFinalCalls+1 {
+			t.Fatal("late User activity denial did not reach the actual final Work fence")
+		}
+		var auditsAfter int
+		if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*) FROM audit.identity_command_bindings`).Scan(&auditsAfter); err != nil || auditsAfter != auditsBefore+1 {
+			t.Fatal("denied withdrawal lost its one protected command audit", err)
+		}
+		return
+	}
 	if err != nil || out.Outcome != identity.CommitOutcomeCommitted || out.Feature == nil || out.Feature.BeforeVersion != 1 || out.Feature.AfterVersion != 2 {
 		t.Fatal("exact absent edge did not withdraw its own role", err)
 	}
@@ -381,5 +469,93 @@ func verifyDirectoryGroupRoleWithdrawal(t *testing.T, f *nativeFixture, owner *d
 	if err != nil || readErr != nil || after.Source || after.Local || after.Version != 2 || roles != 0 ||
 		after.OrganizationVersion != initial.OrganizationVersion+1 || after.MemberAuthorizationVersion != initial.MemberAuthorizationVersion+1 {
 		t.Fatal("scoped withdrawal did not leave exactly its original tombstone", err, readErr)
+	}
+}
+
+func directoryGroupRoleWithdrawalState(t *testing.T, f *nativeFixture) string {
+	t.Helper()
+	var state string
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT jsonb_build_object(
+ 'organization',(SELECT jsonb_agg(to_jsonb(r)) FROM organization.organizations r),
+ 'memberships',(SELECT jsonb_agg(to_jsonb(r)) FROM organization.memberships r),
+ 'grants',(SELECT jsonb_agg(to_jsonb(r)) FROM organization.directory_team_grants r),
+ 'roles',(SELECT jsonb_agg(to_jsonb(r)) FROM organization.directory_team_role_grants r),
+ 'users',(SELECT jsonb_agg(to_jsonb(r)) FROM scim.users r),
+ 'effects',(SELECT jsonb_agg(to_jsonb(r)) FROM public.directory_source_test_effects r),
+ 'events',(SELECT count(*) FROM public.outbox_messages))::text`).Scan(&state); err != nil {
+		t.Fatal("snapshot native role withdrawal transaction state", err)
+	}
+	return state
+}
+
+func TestDirectoryGroupRoleActiveWithdrawalNativeWork(t *testing.T) {
+	for _, mode := range []string{"selected active", "selected inactive", "selected null", "selected missing", "selected tombstone", "selected wrong edge", "selected malformed", "selected wrong kind", "late inactive", "late null", "late missing", "late tombstone", "default inactive", "default null", "default tombstone"} {
+		t.Run(mode, func(t *testing.T) {
+			f, owner := directoryGroupRoleWorkFixture(t)
+			coordinator, registry := directorySourceWorkCoordinator(t, f, owner)
+			var fields []identity.FeatureField
+			for _, field := range []func() (identity.FeatureField, error){owner.observation.Field, owner.edge.Field, owner.grant.Field, owner.update.Field} {
+				value, err := field()
+				if err != nil {
+					t.Fatal(err)
+				}
+				fields = append(fields, value)
+			}
+			command, plan := directoryGroupRoleWorkCommand(t, f, coordinator, registry, owner, fields)
+			out, err := executeDirectorySourceWork(f.ctx, coordinator, command, plan)
+			if err != nil || out.Outcome != identity.CommitOutcomeCommitted {
+				t.Fatal("install actual native role predecessor", err)
+			}
+			verifyDirectoryGroupRoleWithdrawal(t, f, owner, coordinator, registry, mode)
+		})
+	}
+}
+
+func TestDirectoryGroupRoleActiveWithdrawalFieldBindsOneExactAbsentEdge(t *testing.T) {
+	group, err := identity.NewSubjectID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := identity.NewSubjectID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := DirectoryGroupEdge{GroupID: string(group), UserID: string(user)}
+	marker, err := DirectoryGroupRoleActiveWithdrawalField(edge)
+	if err != nil || marker.Name != "scim.directory-group-role-active-withdrawal" || marker.Value.Kind != identity.FeatureBytes || len(marker.Value.Bytes) != 32 {
+		t.Fatal("exact absent edge did not produce the bounded role selector", err)
+	}
+	selected, err := directoryGroupRoleActiveWithdrawalSelected([]identity.FeatureField{marker}, edge)
+	if err != nil || !selected {
+		t.Fatal("exact active-only selection was not recognized", err)
+	}
+	for _, invalid := range []DirectoryGroupEdge{
+		{GroupID: edge.GroupID, UserID: edge.UserID, Present: true},
+		{GroupID: "invalid", UserID: edge.UserID},
+		{GroupID: edge.GroupID, UserID: "invalid"},
+	} {
+		if field, err := DirectoryGroupRoleActiveWithdrawalField(invalid); err == nil || field.Name != "" {
+			t.Fatal("present or malformed edge acquired an active-only removal selector")
+		}
+	}
+	wrong := marker
+	wrong.Value = identity.FeatureValue{Kind: identity.FeatureText, Text: "active"}
+	short := marker
+	short.Value.Bytes = short.Value.Bytes[:31]
+	changed := marker
+	changed.Value.Bytes = append([]byte(nil), marker.Value.Bytes...)
+	changed.Value.Bytes[0] ^= 1
+	for _, fields := range [][]identity.FeatureField{{marker, marker}, {wrong}, {short}, {changed}} {
+		if selected, err := directoryGroupRoleActiveWithdrawalSelected(fields, edge); err == nil || selected {
+			t.Fatal("duplicated, malformed or wrong-edge marker acquired active-only selection")
+		}
+	}
+	present := edge
+	present.Present = true
+	if selected, err := directoryGroupRoleActiveWithdrawalSelected([]identity.FeatureField{marker}, present); err == nil || selected {
+		t.Fatal("active-only withdrawal marker contradicted a present-edge grant")
+	}
+	if selected, err := directoryGroupRoleActiveWithdrawalSelected(nil, present); err != nil || selected {
+		t.Fatal("ordinary role grant implicitly selected active-only withdrawal", err)
 	}
 }

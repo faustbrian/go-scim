@@ -43,6 +43,45 @@ func (e DirectoryGroupEdge) Field() (identity.FeatureField, error) {
 	return identity.FeatureField{Name: "scim.directory-group-edge", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: digest[:]}}, nil
 }
 
+const directoryGroupRoleActiveWithdrawalFieldName = "scim.directory-group-role-active-withdrawal"
+
+// DirectoryGroupRoleActiveWithdrawalField selects an exact absent-edge role
+// withdrawal whose User must remain live and explicitly active in native Apply
+// and final Work. It returns Forbidden for present edges or noncanonical IDs.
+// The caller owns the returned detached field and must retain it in the
+// original command alongside the source, edge and organization role fields.
+// This commitment grants no authority and performs no IO. Omitting it preserves
+// ordinary role removal, including inactive or tombstoned User projections.
+func DirectoryGroupRoleActiveWithdrawalField(edge DirectoryGroupEdge) (identity.FeatureField, error) {
+	if edge.Present {
+		return identity.FeatureField{}, identity.ForbiddenError{}
+	}
+	field, err := edge.Field()
+	if err != nil {
+		return identity.FeatureField{}, err
+	}
+	field.Name = directoryGroupRoleActiveWithdrawalFieldName
+	return field, nil
+}
+
+func directoryGroupRoleActiveWithdrawalSelected(fields []identity.FeatureField, edge DirectoryGroupEdge) (bool, error) {
+	selected := false
+	for _, field := range fields {
+		if field.Name != directoryGroupRoleActiveWithdrawalFieldName {
+			continue
+		}
+		if selected {
+			return false, identity.ForbiddenError{}
+		}
+		expected, err := DirectoryGroupRoleActiveWithdrawalField(edge)
+		if err != nil || field.Value.Kind != identity.FeatureBytes || !bytes.Equal(field.Value.Bytes, expected.Value.Bytes) {
+			return false, identity.ForbiddenError{}
+		}
+		selected = true
+	}
+	return selected, nil
+}
+
 // RequireDirectoryGroupEdge authenticates the original command/owner/Apply
 // invocation and original source, then checks the exact scoped current edge
 // while holding the existing connection writer fence. The User projection's
@@ -104,6 +143,13 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	if matches != 1 {
 		return identity.ForbiddenError{}
 	}
+	activeWithdrawal := false
+	if role {
+		activeWithdrawal, err = directoryGroupRoleActiveWithdrawalSelected(spec.Fields, edge)
+		if err != nil {
+			return err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.native.config().MaximumDuration)
 	defer cancel()
 	// RequireDirectorySource has acquired scim.connections FOR UPDATE, the
@@ -152,7 +198,7 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 		return identity.ForbiddenError{}
 	}
 	if userDeleted {
-		if edge.Present || !bytes.Equal(userWire, []byte("null")) {
+		if activeWithdrawal || edge.Present || !bytes.Equal(userWire, []byte("null")) {
 			return identity.ForbiddenError{}
 		}
 	} else {
@@ -160,7 +206,14 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 		if err != nil {
 			return err
 		}
-		if role && edge.Present {
+		if activeWithdrawal {
+			// The opt-in profile requires positive persisted activity, unlike
+			// ordinary role additions' legacy missing-attribute default.
+			active, ok := user.Attributes["active"].(bool)
+			if !ok || !active {
+				return identity.ForbiddenError{}
+			}
+		} else if role && edge.Present {
 			active, err := directoryGroupRoleUserActive(user)
 			if err != nil {
 				return err

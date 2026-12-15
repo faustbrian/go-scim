@@ -1251,6 +1251,17 @@ organization successor, not refreshed or guessed source authority. No
 route, scheduler, cursor or audit owner is added; ordinary Group
 reconciliation keeps its original behavior.
 
+For a discovered absent-edge role withdrawal that requires a currently active
+User, append `DirectoryGroupRoleActiveWithdrawalField(edge)` to the original
+command's existing source, edge and organization grant/role fields. The selector
+accepts only canonical IDs and `Present: false`. Both the original role Apply
+and final connection-locked Work require the exact known User mapping, a live
+User projection, and an explicitly stored Boolean `active: true`; missing,
+null, inactive or tombstoned User activity cannot authorize this profile.
+Retain this selection in the caller's original sealed command, not a transient
+preflight flag. It grants no source or role authority. Without the selector,
+ordinary removal retains its existing inactive/tombstone behavior.
+
 To continue a mixed batch after role Work commits, install the organization's
 role successor migration and record the transition in that original Work.
 `AdvanceDirectorySourceAfterRoleCommit` then preserves the original SCIM

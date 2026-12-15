@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an exact absent-edge selector for directory role withdrawals that require
+  an explicitly active User in both native Apply and final Work. Preserve
+  ordinary inactive and tombstoned User removal when the selector is omitted.
+
 - Define the detached connection reconciliation request and result. Keep dry
   run and apply distinct, bind results to the selected connection version, and
   distinguish pagination from original-operation recovery.
