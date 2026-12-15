@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fence the explicitly selected active-only ordinary Group withdrawal through
+  Apply and final commit without changing unselected or role removal.
+
 - Preview managed SCIM connection drift using the original browser session and
   retry key. Retain the protected dry-run result without applying repairs.
 

@@ -100,9 +100,11 @@ func (s *GroupsService) RequireDirectoryGroupEdge(ctx context.Context, w kernel.
 // RequireDirectoryGroupEdgeAtCommit rechecks the same original source and
 // claimed edge in the authenticated final invocation. As with the source final
 // fence, the owner must compare command to its retained original command first.
-// Removal permits retained User/Group tombstones but requires the exact known
-// User-to-identity mapping and known Group. Missing, malformed or changed state
-// denies and must roll back all provisional effects.
+// Removal permits retained User/Group tombstones unless the original command
+// selects DirectoryGroupActiveWithdrawalField, which requires an explicitly
+// active live User. Both profiles require the exact known User-to-identity
+// mapping and known Group. Missing, malformed or changed state denies and must
+// roll back all provisional effects.
 func (s *GroupsService) RequireDirectoryGroupEdgeAtCommit(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, edge DirectoryGroupEdge) error {
 	if err := s.RequireDirectorySourceAtCommit(ctx, w, owner, command, observation); err != nil {
 		return err
@@ -143,12 +145,9 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	if matches != 1 {
 		return identity.ForbiddenError{}
 	}
-	activeWithdrawal := false
-	if role {
-		activeWithdrawal, err = directoryGroupRoleActiveWithdrawalSelected(spec.Fields, edge)
-		if err != nil {
-			return err
-		}
+	activeWithdrawal, err := directoryGroupActiveWithdrawalSelected(spec.Fields, edge, role)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.native.config().MaximumDuration)
 	defer cancel()

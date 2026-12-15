@@ -1262,6 +1262,14 @@ Retain this selection in the caller's original sealed command, not a transient
 preflight flag. It grants no source or role authority. Without the selector,
 ordinary removal retains its existing inactive/tombstone behavior.
 
+For a discovered ordinary Group edge that must retain active User authority,
+append `DirectoryGroupActiveWithdrawalField(edge)` to the original sealed
+command. The selector only accepts an absent edge. The native ordinary Apply
+and final checks require the exact User mapping and explicit stored
+`active: true` under the existing connection lock. Never combine this selector
+with the role selector. Omitting it preserves the ordinary removal behavior;
+the field itself grants no source, membership or mutation authority.
+
 To continue a mixed batch after role Work commits, install the organization's
 role successor migration and record the transition in that original Work.
 `AdvanceDirectorySourceAfterRoleCommit` then preserves the original SCIM
