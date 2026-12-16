@@ -33,5 +33,5 @@ func (s *GroupsService) ContinueSealedDirectoryUserInventoryToGroupsWithPreviewR
 	if err != nil {
 		return DirectoryGroupInventoryPage{}, DirectoryGroupPreviewReadLens{}, err
 	}
-	return page, DirectoryGroupPreviewReadLens{owner: s, cursor: DirectoryGroupInventoryPageCursor{source: terminal.source}, terminal: true}, nil
+	return page, DirectoryGroupPreviewReadLens{owner: s, cursor: DirectoryGroupInventoryPageCursor(terminal), terminal: true}, nil
 }
