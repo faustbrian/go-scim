@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fence the retained first User inventory epoch inside selected SSO
+  Start Work, including at final commit. Keep ordinary Start unchanged.
+
 - Read the epoch and original deadline from an authenticated first-page
   User selector without querying current inventory or renewing authority.
 
