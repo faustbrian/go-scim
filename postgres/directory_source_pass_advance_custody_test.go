@@ -140,7 +140,7 @@ func TestDirectorySourcePassAdvanceCustodyPreservesExactOriginalAcrossProcessRes
 func TestDirectorySourcePassAdvanceCustodyRejectsWrongPurposeAndInvalidInput(t *testing.T) {
 	for _, retainedKind := range []DirectorySourcePassCursorKind{DirectorySourcePassUserCursor, DirectorySourcePassGroupCursor, DirectorySourcePassUserTerminal} {
 		owner, _, wire := advanceCustodyOriginal(t, retainedKind, time.Time{})
-		defer clear(wire)
+		t.Cleanup(func() { clear(wire) })
 		for _, selected := range []DirectorySourcePassCursorKind{0, DirectorySourcePassUserCursor, DirectorySourcePassGroupCursor, DirectorySourcePassUserTerminal, 255} {
 			if selected == retainedKind {
 				continue
@@ -188,7 +188,7 @@ func TestDirectorySourcePassAdvanceCustodyOriginalDeadlineCannotBeRenewed(t *tes
 		if err != nil {
 			t.Fatal("retain genuinely short-lived native custody", err)
 		}
-		defer clear(wire)
+		t.Cleanup(func() { clear(wire) })
 		custody, err := owner.PrepareDirectorySourcePassAdvanceCustody(t.Context(), kind, wire)
 		if err != nil {
 			t.Fatal("prepare before original deadline", err)
