@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fence exact SSO page Advance Work with the original native source and
+  inventory epoch at Apply and commit. Existing Finish fences remain
+  restricted to the Finish command.
+
+- Continue original sealed User and Group pages or User terminal custody
+  after exact committed SSO membership and team-role effects. Preserve
+  source scope, inventory epoch, keyset and original expiry.
+
 - Select the configured directory-source service actor for an exact SCIM scope
   without observing authority, opening custody or renewing source expiry.
 
