@@ -7,10 +7,10 @@ import (
 )
 
 // bigintArgument converts a uint64 revision or count to its PostgreSQL
-// bigint argument. Revisions reach SQL from caller-supplied scopes and from
-// stored revision arithmetic, so a value above math.MaxInt64 is possible. It
-// can match no stored row, so it fails closed as a conflict instead of
-// wrapping to a negative bigint.
+// bigint argument. Entry validation already keeps caller revisions below
+// math.MaxInt64; this enforces that invariant at the SQL boundary, so a value
+// that slipped past it fails closed as a conflict instead of wrapping to a
+// negative bigint.
 func bigintArgument(value uint64) (int64, error) {
 	if value > math.MaxInt64 {
 		return 0, identity.ConflictError{}
@@ -57,7 +57,7 @@ func boundedUint16(value int) (uint16, error) {
 // boundedUint32 converts a bounded length to uint32, failing closed as
 // unavailable outside that range.
 func boundedUint32(value int) (uint32, error) {
-	if value < 0 || value > math.MaxUint32 {
+	if value < 0 || uint64(value) > math.MaxUint32 {
 		return 0, identity.UnavailableError{}
 	}
 	return uint32(value), nil
