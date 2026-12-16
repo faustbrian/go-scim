@@ -108,6 +108,10 @@ func (s *GroupsService) openDirectorySourcePassCursor(ctx context.Context, kind 
 	case DirectorySourcePassUserTerminal:
 		terminal, err := s.openDirectoryUserInventoryTerminal(ctx, retained)
 		return terminal.source, err
+	case DirectorySourcePassUserStart:
+		// Before-first-User custody belongs only to SSO Advance preparation;
+		// it is deliberately never opened as a page cursor here.
+		return DirectoryUserInventoryPageCursor{}, identity.ForbiddenError{}
 	default:
 		return DirectoryUserInventoryPageCursor{}, identity.ForbiddenError{}
 	}
@@ -121,6 +125,9 @@ func (s *GroupsService) sealDirectorySourcePassCursor(ctx context.Context, kind 
 		return s.SealDirectoryGroupInventoryPageCursor(ctx, DirectoryGroupInventoryPageCursor{source: cursor})
 	case DirectorySourcePassUserTerminal:
 		return s.SealDirectoryUserInventoryTerminal(ctx, DirectoryUserInventoryTerminal{source: cursor})
+	case DirectorySourcePassUserStart:
+		// Before-first-User custody is never resealed as a page cursor here.
+		return nil, identity.ForbiddenError{}
 	default:
 		return nil, identity.ForbiddenError{}
 	}
