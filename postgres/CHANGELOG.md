@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Restore original directory source authority after an authenticated prefix
+  of committed SSO child effects without renewing the deadline or reopening
+  unrelated inventory.
+
 - Fence the retained first User inventory epoch inside selected SSO
   Start Work, including at final commit. Keep ordinary Start unchanged.
 
