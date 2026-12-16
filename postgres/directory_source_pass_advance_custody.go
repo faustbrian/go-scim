@@ -10,9 +10,10 @@ import (
 )
 
 // DirectorySourcePassAdvanceCustody privately retains the exact original native
-// observation and epoch authenticated from an ordinary User/Group cursor or a
-// separate exhausted User terminal. It grants no synchronization, page-advance
-// or finish permission. Zero values deny. It owns no resources, is safe to copy
+// observation and epoch authenticated from an initial User selector, an ordinary
+// User/Group cursor or a separate exhausted User terminal. It grants no
+// synchronization, page-advance or finish permission. Zero values deny.
+// It owns no resources, is safe to copy
 // concurrently and cannot be serialized. Use the same configured native Service
 // for both Work fences; after restart, prepare from the original sealed bytes.
 type DirectorySourcePassAdvanceCustody struct {
@@ -29,6 +30,22 @@ type DirectorySourcePassAdvanceCustody struct {
 // authority, opens no transaction and changes no keyset, epoch or storage.
 // Current source validity still requires both dedicated Advance Work fences.
 func (s *GroupsService) PrepareDirectorySourcePassAdvanceCustody(ctx context.Context, kind DirectorySourcePassCursorKind, retained []byte) (DirectorySourcePassAdvanceCustody, error) {
+	if kind == DirectorySourcePassUserStart {
+		// Initial selection belongs only to Advance preparation. Keep the
+		// committed-child recovery opener and resealer purpose-limited.
+		start, err := s.openDirectoryUserInventoryStart(ctx, retained)
+		if err != nil {
+			return DirectorySourcePassAdvanceCustody{}, err
+		}
+		original, err := start.restore(s.native)
+		if err != nil {
+			return DirectorySourcePassAdvanceCustody{}, err
+		}
+		if _, err := original.bindings(ctx); err != nil {
+			return DirectorySourcePassAdvanceCustody{}, err
+		}
+		return DirectorySourcePassAdvanceCustody{observation: original, epoch: start.source.epoch}, nil
+	}
 	cursor, err := s.openDirectorySourcePassCursor(ctx, kind, retained)
 	if err != nil {
 		return DirectorySourcePassAdvanceCustody{}, err

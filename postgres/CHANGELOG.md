@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Prepare first-page User custody specifically for SSO Advance. Preserve
+  the initial selector's source, epoch and expiry without making it a
+  continuation or committed-child recovery cursor.
+
 - Seal native first-page User inventory custody before reading resources.
   A restart reads the first page at the original epoch and deadline without
   renewing authority or reusing continuation or terminal custody.
