@@ -261,3 +261,63 @@ func requireCycleGroupMembers(t *testing.T, projection scim.Resource, expected .
 		delete(remaining, resource)
 	}
 }
+
+func TestNativeBulkExecuteSettlesExternallyDependentGroupCycle(t *testing.T) {
+	f, service, runner := nativeBulkExecutionFixture(t)
+	request := BulkAdmissionRequest{Credential: f.bearer, Body: []byte(externallyDependentGroupCycleFixture)}
+	parent, err := service.Admit(f.ctx, request)
+	if err != nil || parent.ChildCount != 3 {
+		t.Fatal("admit the external predecessor and complete two-Group cycle", err)
+	}
+	wire, err := runner.ExecuteBulk(f.ctx, request)
+	if err != nil {
+		t.Fatal("one synchronous invocation must settle the predecessor and then the dependent cycle", err)
+	}
+	var response struct {
+		Operations []struct{ Method, BulkID, Status string }
+	}
+	if err := json.Unmarshal(wire, &response); err != nil || len(response.Operations) != 3 {
+		t.Fatal("decode the complete terminal response", err)
+	}
+	for ordinal, operation := range response.Operations {
+		if operation.Method != "POST" || operation.BulkID != []string{"prior", "first", "second"}[ordinal] || operation.Status != "201" {
+			t.Fatal("every original Group create must succeed in request order", ordinal, operation)
+		}
+	}
+	var groups, completed int
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT (SELECT count(*) FROM scim.groups),
+ (SELECT count(*) FROM scim.bulk_children WHERE parent_id=$1 AND status='succeeded' AND result_code=201)`, string(parent.CommandID)).Scan(&groups, &completed); err != nil ||
+		groups != 3 || completed != 3 {
+		t.Fatal("the synchronous run must commit all three original Groups and checkpoints", groups, completed, err)
+	}
+	if replay, err := runner.ExecuteBulk(f.ctx, request); err != nil || !bytes.Equal(replay, wire) {
+		t.Fatal("a retry must replay the exact terminal response", err)
+	}
+}
+
+func TestNativeBulkDependencyProbeFailsClosedWhenTheCheckpointSkipsIt(t *testing.T) {
+	f, service := bulkChildExecutionFixture(t)
+	request := BulkAdmissionRequest{Credential: f.bearer, Body: []byte(externallyDependentGroupCycleFixture)}
+	if _, err := service.Admit(f.ctx, request); err != nil {
+		t.Fatal("admit the external predecessor and complete two-Group cycle", err)
+	}
+	ordinal := 1
+	registered, _, err := service.admitGraph(f.ctx, request, &ordinal)
+	if err != nil {
+		t.Fatal("replay the committed admission", err)
+	}
+	// The coordinator holds registered as the Bulk contributor, so its
+	// dependency checkpoint never consults a probe placed on a copy.
+	unregistered := *registered
+	var unavailable identity.UnavailableError
+	if err := unregistered.observeBulkDependency(f.ctx, &bulkDependencyProbe{}); !errors.As(err, &unavailable) {
+		t.Fatal("a probe the kernel checkpoint never consulted must fail closed", err)
+	}
+	if registered.dependency != nil || unregistered.dependency != nil {
+		t.Fatal("observation must not leave a probe behind")
+	}
+	var blocked int
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*) FROM scim.bulk_children WHERE status<>'admitted'`).Scan(&blocked); err != nil || blocked != 0 {
+		t.Fatal("an unconsulted probe must not change any child", blocked, err)
+	}
+}

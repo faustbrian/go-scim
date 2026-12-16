@@ -222,8 +222,25 @@ func TestNativeGroupsPendingRecoveryUsesExactOriginalProjection(t *testing.T) {
 			healthy := groupsOnPool(t, f, f.pool)
 			response, err := healthy.Execute(f.ctx, request)
 			if mode == "overwritten" {
-				if protocolStatus(err) != 503 || len(response.Body) != 0 {
-					t.Fatal("lost correlation/advanced projection became rollback proof", err)
+				// The lost acknowledgement covered only the reservation, so no
+				// Work of the original command committed. The retry takes over
+				// the expired original command and runs its exact projection CAS
+				// against the winner. Its typed 412 is the original command's own
+				// terminal outcome, not an inference from the advanced projection.
+				if protocolStatus(err) != 412 || len(response.Body) != 0 {
+					t.Fatal("the original command must settle its own stale precondition against the winner", err)
+				}
+				if replayed, err := healthy.Execute(f.ctx, request); protocolStatus(err) != 412 || len(replayed.Body) != 0 {
+					t.Fatal("a later retry must replay the original command's terminal precondition denial", err)
+				}
+				var commands, aborted, events, generation int
+				if err := f.pool.Raw().QueryRow(f.ctx, `SELECT
+ (SELECT count(*) FROM identity.commands WHERE purpose=$1),
+ (SELECT count(*) FROM identity.commands WHERE purpose=$1 AND encode(command_id,'hex')=$2 AND state='aborted'),
+ (SELECT count(*) FROM public.identity_outbox_bindings o JOIN identity.commands c USING(command_id) WHERE c.purpose=$1),
+ (SELECT generation FROM scim.groups WHERE resource_id=$3)`, string(scim.GroupPatch), original, id).Scan(&commands, &aborted, &events, &generation); err != nil ||
+					commands != 1 || aborted != 1 || events != 0 || generation != 2 {
+					t.Fatal("the denial must terminalize exactly the original journal without an event or projection write", commands, aborted, events, generation, err)
 				}
 				if current, err := groups.Execute(f.ctx, groupRequest(f, scim.GroupGet, id, "", "", "")); err != nil || current.ETag != winnerResult.ETag || !bytes.Equal(current.Body, winnerResult.Body) {
 					t.Fatal("uncertain original overwrote the actual winning Group", err)

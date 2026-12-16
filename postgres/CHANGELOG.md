@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Execute cyclic Group Bulk components that depend on an earlier
+  operation again. Since managed Bulk execution began running the cycle
+  with a copy of the admitted parent, the dependency checkpoint found no
+  probe on the registered parent. Such a cycle never ran, even after its
+  predecessor succeeded, and was never blocked, skipped or failed either:
+  `ExecuteChild` and `ExecuteBulk` both returned 409. A dependency
+  probe the checkpoint never consults now fails closed with 503.
+
 - Restore original directory source authority after an authenticated prefix
   of committed SSO child effects without renewing the deadline or reopening
   unrelated inventory.

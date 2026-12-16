@@ -14,6 +14,10 @@ type bulkDependencyProbe struct {
 	cycle  *bulkCycleDependency
 	ready  bool
 	failed bool
+	// observed proves the kernel checkpoint consulted this exact probe. A
+	// probe set on a phase the coordinator does not hold as its contributor
+	// would otherwise read as a silent "not ready".
+	observed bool
 }
 
 type bulkDependencyState struct {
@@ -108,7 +112,7 @@ func (parent *nativePhase) observeBulkDependency(ctx context.Context, probe *bul
 	}
 	spec, _ := parent.command.Feature()
 	reservation, receipt, err := parent.coordinator.ReserveCommand(ctx, spec.Binding, parent.command, plan)
-	if err != nil || reservation != (kernel.Reservation{}) || receipt.Outcome != identity.CommitOutcomeCommitted {
+	if err != nil || reservation != (kernel.Reservation{}) || receipt.Outcome != identity.CommitOutcomeCommitted || !probe.observed {
 		return identity.UnavailableError{}
 	}
 	return nil
@@ -126,6 +130,7 @@ func (p *nativePhase) ReconcileSCIMBulkDependency(ctx context.Context, w kernel.
 		return false, identity.ForbiddenError{}
 	}
 	probe := p.dependency
+	probe.observed = true
 	child := probe.child
 	binding, registration, lifecycle, err := w.FeatureScope(p)
 	if probe.cycle != nil {

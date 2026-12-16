@@ -193,7 +193,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	if selected.Cyclic {
 		componentParent := *parent
 		componentParent.original = parent.bulkExecutionOriginal()
-		return s.executeGroupCreateCycle(ctx, request, &componentParent, plan, rows, ordinal)
+		return s.executeGroupCreateCycle(ctx, request, parent, &componentParent, plan, rows, ordinal)
 	}
 	if !ready {
 		checkpoint, ready, err = s.resolveBulkDependency(ctx, parent, phase)
