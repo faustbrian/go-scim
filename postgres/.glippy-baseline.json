@@ -51,6 +51,34 @@
       "count": 1
     },
     {
+      "rule_id": "context/no-background",
+      "path": "directory_group_inventory.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "447c87e7d5876afa11853aad5fb335a0c9cf13916d8154aa7a29d8735413331f",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_group_inventory_page.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "ffeb2ae09a49201564762816eeb45576c6da6223689cbe03363b3b47168bd534",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_source.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "5f438dad04a94d1e1c6f76ecef446cfc5a633f737984e55d060b61e8fc7056e8",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_source.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "5f846f920ff8e5de5f89f562073a61dad6d0c5ca40a6338d4c88c9d068b4ed33",
+      "count": 1
+    },
+    {
       "rule_id": "nil-context",
       "path": "directory_source_epoch_migration_test.go",
       "message_key": "nil-context",
@@ -62,6 +90,27 @@
       "path": "directory_source_test.go",
       "message_key": "nil-context",
       "source_fingerprint": "c8c70d9413ad828013706e282c2e335c42405831f11e6baa6a20e53ce0191d38",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_user_inventory.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "75806ded80780c8e5d28f0b06c897dfdec5b039214e6034ae8d4ae5d31106813",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_user_inventory_page.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "283df6b73e3b1f8508b409705ccb9adf96c6fd0d68a9dd967e4448a1f6da17ab",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "directory_user_selective_read.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "941780c790157ab775617af8eab1c0df74e46ec3edd980bb6b3328335ca31980",
       "count": 1
     },
     {
@@ -181,6 +230,13 @@
       "path": "managed_connection_deletion_mappings.go",
       "message_key": "nil-method-call",
       "source_fingerprint": "21e05c9fee9721f46ac51c08265c58fc72bd05220d4db6cd6c2159ae1e16aae2",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "managed_connection_deletion_material_observation.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "dfcc7229c2fad99d2e185d7653e732dfff9d3312723f4f44904ef09c722b036e",
       "count": 1
     },
     {
@@ -342,6 +398,20 @@
       "path": "provider_deletion_connection_settlement_migration_test.go",
       "message_key": "nil-context",
       "source_fingerprint": "82dfe134390d970ef59f3248b8a2af0143556655da3126ac71abc46ee619a4f1",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "root_snapshot.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "09e1e3fcafd925b3d87f765399dac5a244f6994a9092b8312b2647c7a03a7cb5",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "snapshot.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "055a5245517e93df93485a43dcc3e03d37b14d73f5472d152123a2b594d909af",
       "count": 1
     },
     {

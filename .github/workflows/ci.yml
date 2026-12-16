@@ -22,9 +22,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: faustbrian/go-library-tools/.github/workflows/library-ci.yml@2a13bb7ec37513fa95a68448a2be6eca2c6811cc # v2.9.0
+    uses: faustbrian/go-library-tools/.github/workflows/library-ci.yml@87ad1f36ed97c4149952d17e7b9be009083e0d9c # v2.14.0
     with:
-      tooling_sha: 2a13bb7ec37513fa95a68448a2be6eca2c6811cc
+      tooling_sha: 87ad1f36ed97c4149952d17e7b9be009083e0d9c
       source_bootstrap: false
       public_dependencies: true
       release_dry_run: ${{ inputs.release_dry_run || false }}
@@ -85,7 +85,7 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
-      - uses: faustbrian/go-library-tools/.github/actions/setup-golib@2a13bb7ec37513fa95a68448a2be6eca2c6811cc # v2.9.0
+      - uses: faustbrian/go-library-tools/.github/actions/setup-golib@87ad1f36ed97c4149952d17e7b9be009083e0d9c # v2.14.0
         with:
           source_bootstrap: false
       - name: Validate planning configuration
@@ -133,7 +133,7 @@ jobs:
             fi
             test ! -e "${PLANNING_TASK}"
           fi
-          for target in "${RUNNER_TEMP}/golib-v2.9.0" "${RUNNER_TEMP}/golib-bin"; do
+          for target in "${RUNNER_TEMP}/golib-v2.14.0" "${RUNNER_TEMP}/golib-bin"; do
             if [[ -d "${target}" ]]; then
               chmod -R u+w "${target}"
               find "${target}" -depth -delete

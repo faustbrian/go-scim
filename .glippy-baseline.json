@@ -86,6 +86,13 @@
       "count": 1
     },
     {
+      "rule_id": "context/no-background",
+      "path": "service.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "418149554dc3944f3cbf95e8d8675363221306f6da7a1bba94f3b6787dac5bad",
+      "count": 1
+    },
+    {
       "rule_id": "error-type-assertion",
       "path": "service.go",
       "message_key": "error-type-assertion",
