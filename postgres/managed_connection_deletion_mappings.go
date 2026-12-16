@@ -122,11 +122,15 @@ func (p *managedBulkProgressWorker) applyMappingDisposition(ctx context.Context,
 	if err != nil {
 		return err
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision)
+	if err != nil {
+		return err
+	}
 	scope := p.scope.Inventory
 	// The storage guard requires the exact checkpoint before writing NULL. Both
 	// statements remain in the same native Work and roll back together.
 	n, err := w.Exec(ctx, connectionDeletionMappingInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		int64(p.scope.ExpectedRevision), string(p.input.CommandID), at)
+		revision, string(p.input.CommandID), at)
 	if err != nil {
 		return err
 	}

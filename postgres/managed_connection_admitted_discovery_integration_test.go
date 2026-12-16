@@ -103,7 +103,7 @@ func TestManagedConnectionAdmittedDiscoveryUsesExactManagedAuthorityWithoutResou
 		managedGroupReplaceSeed(t, f, service, bearer, "discovery-preserved-group", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"displayName":"Discovery preserved Group"}`)
 	}
 	trace := new(managedDiscoveryTrace)
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		c.ConnConfig.Tracer = trace
 		return nil

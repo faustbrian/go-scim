@@ -54,7 +54,7 @@ func TestNativeGroupsRequiredOwnerFailuresRollBackProjection(t *testing.T) {
 				}
 				before := state()
 				reached := new(atomic.Bool)
-				pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+				pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 					c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 					c.ConnConfig.RuntimeParams["client_min_messages"] = "notice"
 					c.ConnConfig.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) {
@@ -120,7 +120,7 @@ func TestNativeGroupsLostCommitReplaysOnlyOriginalOwnedEffects(t *testing.T) {
 				request.Body, request.IdempotencyKey = nil, ""
 			}
 			fault := new(nativeCommitFault)
-			pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+			pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 				c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 				c.ConnConfig.DialFunc = fault.dial
 				return nil
@@ -180,7 +180,7 @@ func TestNativeGroupsPendingRecoveryUsesExactOriginalProjection(t *testing.T) {
 			}
 			request := groupRequest(f, scim.GroupPatch, id, seed.ETag, "pending-original", `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"displayName","value":"`+name+`"}]}`)
 			fault := &nativeCommitFault{reservation: true}
-			pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+			pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 				c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 				c.ConnConfig.DialFunc = fault.dial
 				return nil

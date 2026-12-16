@@ -307,7 +307,7 @@ func TestNativeUsersLostMutationCommitReplaysOriginalAfterLaterWrite(t *testing.
 		t.Fatal(err)
 	}
 	fault := new(nativeCommitFault)
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		c.ConnConfig.DialFunc = fault.dial
 		return nil
@@ -546,7 +546,7 @@ func TestNativeUsersLostDeleteCommitRecoversEmptyOriginalWithoutResurrection(t *
 		t.Fatal(err)
 	}
 	fault := new(nativeCommitFault)
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		c.ConnConfig.DialFunc = fault.dial
 		return nil
@@ -739,7 +739,7 @@ func TestNativeUsersPendingNoOpRetryFinishesOriginalCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	fault := &nativeCommitFault{reservation: true}
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		c.ConnConfig.DialFunc = fault.dial
 		return nil

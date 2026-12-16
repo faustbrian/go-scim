@@ -216,5 +216,9 @@ func countManagedReconcileUserClassifications(classifications []managedReconcile
 			return 0, scim.ConnectionReconcileCounts{}, identity.InvalidInputError{Field: "reconciliation_classification"}
 		}
 	}
-	return uint32(len(classifications)), counts, nil
+	examined, err := boundedUint32(len(classifications))
+	if err != nil {
+		return 0, scim.ConnectionReconcileCounts{}, err
+	}
+	return examined, counts, nil
 }

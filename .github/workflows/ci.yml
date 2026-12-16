@@ -7,15 +7,32 @@ on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      release_dry_run:
+        description: Run the stable release rehearsal
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  required:
-    name: Required
+  ci:
+    permissions:
+      contents: read
+      security-events: write
+    uses: faustbrian/go-library-tools/.github/workflows/library-ci.yml@2a13bb7ec37513fa95a68448a2be6eca2c6811cc # v2.9.0
+    with:
+      tooling_sha: 2a13bb7ec37513fa95a68448a2be6eca2c6811cc
+      source_bootstrap: false
+      public_dependencies: true
+      release_dry_run: ${{ inputs.release_dry_run || false }}
+
+  repository:
+    name: Repository checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     env:
       GOENV: 'off'
       GOWORK: 'off'
@@ -123,3 +140,16 @@ jobs:
             fi
             test ! -e "${target}"
           done
+
+  required:
+    name: Required
+    if: always()
+    needs: [ci, repository]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every repository result
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+          REPOSITORY_RESULT: ${{ needs.repository.result }}
+        run: test "${CI_RESULT}" = success && test "${REPOSITORY_RESULT}" = success

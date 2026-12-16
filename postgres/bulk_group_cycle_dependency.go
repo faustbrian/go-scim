@@ -154,7 +154,11 @@ func (p *nativePhase) reconcileBulkCycleDependency(ctx context.Context, w kernel
 		}
 		skipped := make([]kernel.SCIMBulkSkippedChild, len(cycle.members))
 		for i, child := range cycle.members {
-			skipped[i] = kernel.SCIMBulkSkippedChild{CommandID: child.original.Command, Ordinal: uint16(child.row.Ordinal)}
+			ordinal, err := boundedUint16(child.row.Ordinal)
+			if err != nil {
+				return false, err
+			}
+			skipped[i] = kernel.SCIMBulkSkippedChild{CommandID: child.original.Command, Ordinal: ordinal}
 		}
 		if err := w.PersistSCIMBulkChildSkipAudits(ctx, p, skipped); err != nil {
 			return false, err

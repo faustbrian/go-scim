@@ -80,7 +80,11 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionBulkPreparations(ctx
 	if err != nil {
 		return zero, err
 	}
-	rows, err := s.pool.Raw().Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.bulkPreparationProgressArgs(request.ExpectedRevision+1)...)
+	args, err := p.bulkPreparationProgressArgs(request.ExpectedRevision + 1)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	rows, err := s.pool.Raw().Query(ctx, connectionDeletionBulkPreparationProgressSQL, args...)
 	result, err := readBulkPreparationDispositionResult(ctx, rows, err)
 	if err != nil || !p.matchesBulkPreparationDisposition(result, command.CommandID) {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
@@ -131,8 +135,16 @@ const connectionDeletionBulkPreparationInsertSQL = `INSERT INTO scim.connection_
  (cascade_id,generation,revision,command_id,hold_revision,parent_id,disposed,exhausted,processed_at)
  VALUES($1,$2::numeric,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(cascade_id,generation,revision) DO NOTHING`
 
-func (p *managedBulkProgressWorker) bulkPreparationProgressArgs(revision uint64) []any {
-	return append(p.scope.Inventory.args(), int64(revision))
+func (p *managedBulkProgressWorker) latestBulkPreparationProgressArgs() []any {
+	return append(p.scope.Inventory.args(), int64(math.MaxInt64))
+}
+
+func (p *managedBulkProgressWorker) bulkPreparationProgressArgs(revision uint64) ([]any, error) {
+	bound, err := bigintArgument(revision)
+	if err != nil {
+		return nil, err
+	}
+	return append(p.scope.Inventory.args(), bound), nil
 }
 
 func readBulkPreparationDispositionResult(ctx context.Context, rows connectionInventoryRows, err error) (ConnectionDeletionBulkPreparationDispositionResult, error) {
@@ -154,8 +166,14 @@ func readBulkPreparationDispositionResult(ctx context.Context, rows connectionIn
 	if rows.Scan(&rev, &command, &hold, &parent, &disposed, &exhausted) != nil || rows.Next() || rows.Err() != nil || ctx.Err() != nil {
 		return zero, identity.UnavailableError{}
 	}
-	result := ConnectionDeletionBulkPreparationDispositionResult{CommandID: identity.CommandID(command), Revision: uint64(rev),
-		HoldRevision: uint64(hold), ParentID: identity.CommandID(parent), Disposed: uint16(disposed), Exhausted: exhausted}
+	revision, revisionErr := storedRevision(rev)
+	holdRevision, holdErr := storedRevision(hold)
+	disposedCount, disposedErr := storedSmallint(disposed)
+	if revisionErr != nil || holdErr != nil || disposedErr != nil {
+		return zero, identity.UnavailableError{}
+	}
+	result := ConnectionDeletionBulkPreparationDispositionResult{CommandID: identity.CommandID(command), Revision: revision,
+		HoldRevision: holdRevision, ParentID: identity.CommandID(parent), Disposed: disposedCount, Exhausted: exhausted}
 	if !validBulkPreparationDispositionResult(result) {
 		return zero, identity.UnavailableError{}
 	}
@@ -185,7 +203,7 @@ func (p *managedBulkProgressWorker) applyBulkPreparationDisposition(ctx context.
 	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.bulkPreparationProgressArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.latestBulkPreparationProgressArgs()...)
 	before, err := readBulkPreparationDispositionResult(ctx, rows, err)
 	if err != nil {
 		return err
@@ -201,9 +219,21 @@ func (p *managedBulkProgressWorker) applyBulkPreparationDisposition(ctx context.
 	if err != nil {
 		return err
 	}
+	revision, err := bigintArgument(next.Revision)
+	if err != nil {
+		return err
+	}
+	hold, err := bigintArgument(next.HoldRevision)
+	if err != nil {
+		return err
+	}
+	disposed, err := smallintArgument(next.Disposed)
+	if err != nil {
+		return err
+	}
 	scope := p.scope.Inventory
 	n, err := w.Exec(ctx, connectionDeletionBulkPreparationInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		int64(next.Revision), string(next.CommandID), int64(next.HoldRevision), string(next.ParentID), int16(next.Disposed), next.Exhausted, at)
+		revision, string(next.CommandID), hold, string(next.ParentID), disposed, next.Exhausted, at)
 	if err != nil {
 		return err
 	}
@@ -254,7 +284,7 @@ func (p *managedBulkProgressWorker) checkBulkPreparationDisposition(ctx context.
 	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.bulkPreparationProgressArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.latestBulkPreparationProgressArgs()...)
 	result, err := readBulkPreparationDispositionResult(ctx, rows, err)
 	if err != nil {
 		return err
@@ -271,7 +301,11 @@ func (p *managedBulkProgressWorker) recoverBulkPreparationDisposition(ctx contex
 	if err != nil || binding != p.binding(p.input.CommandID) || registration != p.registration() || transition != expected {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
-	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, p.bulkPreparationProgressArgs(p.bulkPreparationDisposition.ExpectedRevision+1)...)
+	args, err := p.bulkPreparationProgressArgs(p.bulkPreparationDisposition.ExpectedRevision + 1)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	rows, err := w.Query(ctx, connectionDeletionBulkPreparationProgressSQL, args...)
 	result, err := readBulkPreparationDispositionResult(ctx, rows, err)
 	if err != nil {
 		return kernel.RecoveryUnknown, err

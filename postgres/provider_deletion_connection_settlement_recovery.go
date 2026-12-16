@@ -30,8 +30,12 @@ func (s *ManagedConnectionService) ObserveSSOProviderConnectionSettlementResult(
 	if err := readSSOProviderSettlementFence(pool.QueryRow(ctx, ssoProviderSettlementFenceSQL, args[:4]...)); err != nil {
 		return zero, err
 	}
+	next, err := bigintArgument(scope.ExpectedRevision + 1)
+	if err != nil {
+		return zero, identity.UnavailableError{}
+	}
 	progress, err := readSSOProviderSettlementProgress(pool.QueryRow(ctx, ssoProviderSettlementOriginalSQL,
-		append(args, int64(scope.ExpectedRevision+1), string(command))...))
+		append(args, next, string(command))...))
 	if err != nil || progress.CommandID != command || progress.Revision != scope.ExpectedRevision+1 {
 		return zero, identity.UnavailableError{}
 	}
@@ -61,7 +65,15 @@ func (s *ManagedConnectionService) RecoverSSOProviderConnectionSettlement(ctx co
 	if err := readSingleSSOProviderSettlementRow(rows, err, readSSOProviderSettlementFence); err != nil {
 		return kernel.RecoveryUnknown, err
 	}
-	rows, err = w.Query(ctx, ssoProviderSettlementOriginalSQL, append(args, int64(scope.ExpectedRevision+1), string(binding.CommandID))...)
+	expected, err := bigintArgument(scope.ExpectedRevision)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	next, err := bigintArgument(scope.ExpectedRevision + 1)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	rows, err = w.Query(ctx, ssoProviderSettlementOriginalSQL, append(args, next, string(binding.CommandID))...)
 	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error {
 		progress, err := readSSOProviderSettlementProgress(row)
 		if err != nil || progress.CommandID != binding.CommandID || progress.Revision != scope.ExpectedRevision+1 {
@@ -75,7 +87,7 @@ func (s *ManagedConnectionService) RecoverSSOProviderConnectionSettlement(ctx co
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return kernel.RecoveryUnknown, err
 	}
-	rows, err = w.Query(ctx, ssoProviderSettlementUnchangedSQL, append(args, int64(scope.ExpectedRevision), string(binding.CommandID))...)
+	rows, err = w.Query(ctx, ssoProviderSettlementUnchangedSQL, append(args, expected, string(binding.CommandID))...)
 	var unchanged bool
 	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error { return row.Scan(&unchanged) })
 	if err != nil {

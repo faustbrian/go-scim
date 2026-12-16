@@ -211,8 +211,12 @@ func (p *managedBulkProgressWorker) applyDeletionOrganization(ctx context.Contex
 	if err != nil {
 		return identity.UnavailableError{}
 	}
+	bulkRevision, err := bigintArgument(requirements.bulkRevision)
+	if err != nil {
+		return err
+	}
 	n, err := w.Exec(ctx, connectionDeletionOrganizationInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		string(p.input.CommandID), wire, int64(version), time.UnixMicro(at.UnixMicro()).UTC(), int64(requirements.bulkRevision))
+		string(p.input.CommandID), wire, int64(version), time.UnixMicro(at.UnixMicro()).UTC(), bulkRevision)
 	if err != nil {
 		return err
 	}

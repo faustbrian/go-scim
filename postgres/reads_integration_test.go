@@ -232,7 +232,7 @@ func TestNativeUsersSnapshotDoesNotMixConcurrentCommittedRows(t *testing.T) {
 	var release sync.Once
 	unblock := func() { release.Do(func() { close(barrier.release) }) }
 	defer unblock()
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		c.ConnConfig.Tracer = barrier
 		return nil

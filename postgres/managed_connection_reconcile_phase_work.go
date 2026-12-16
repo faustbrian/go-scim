@@ -203,7 +203,11 @@ func (p *managedReconcilePhase) readDryRunPage(ctx context.Context, w kernel.Wor
 	if err != nil {
 		return scim.ConnectionReconcileResult{}, err
 	}
-	result := scim.ConnectionReconcileResult{Scope: x.Scope, ConnectionVersion: x.Selector.ExpectedVersion, Mode: scim.ConnectionReconcileDryRun, Examined: uint32(len(page.resources))}
+	examined, err := boundedUint32(len(page.resources))
+	if err != nil {
+		return scim.ConnectionReconcileResult{}, err
+	}
+	result := scim.ConnectionReconcileResult{Scope: x.Scope, ConnectionVersion: x.Selector.ExpectedVersion, Mode: scim.ConnectionReconcileDryRun, Examined: examined}
 	if position.resourceType == "User" {
 		classifications := make([]managedReconcileUserClassification, 0, len(page.resources))
 		for _, projection := range page.resources {

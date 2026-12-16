@@ -138,8 +138,16 @@ func (s *ManagedConnectionService) AdvanceConnectionDeletionBulkProgress(ctx con
 	if after.After == before.After && after.BlockedOn == before.BlockedOn && !after.Exhausted {
 		return zero, identity.ConflictError{}
 	}
+	beforeRevision, err := bigintArgument(before.Revision)
+	if err != nil {
+		return zero, err
+	}
+	afterRevision, err := bigintArgument(after.Revision)
+	if err != nil {
+		return zero, err
+	}
 	n, err := w.Exec(ctx, connectionDeletionBulkProgressInsertSQL, string(scope.Inventory.CascadeID),
-		strconv.FormatUint(scope.Inventory.Generation, 10), int64(before.Revision), int64(after.Revision),
+		strconv.FormatUint(scope.Inventory.Generation, 10), beforeRevision, afterRevision,
 		string(after.After), string(after.BlockedOn), after.Exhausted, string(after.CommandID))
 	if err != nil {
 		return zero, managedConnectionReadError(ctx, err)
@@ -177,7 +185,11 @@ func (s *ManagedConnectionService) RequireConnectionDeletionBulkProgress(ctx con
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	rows, err := w.Query(ctx, connectionDeletionBulkProgressReadSQL, append(scope.Inventory.args(), int64(after.Revision))...)
+	revision, err := bigintArgument(after.Revision)
+	if err != nil {
+		return err
+	}
+	rows, err := w.Query(ctx, connectionDeletionBulkProgressReadSQL, append(scope.Inventory.args(), revision)...)
 	stored, err := readConnectionDeletionBulkProgress(ctx, rows, err)
 	if err != nil {
 		return err
@@ -261,7 +273,11 @@ func (s *ManagedConnectionService) RecoverConnectionDeletionBulkProgress(ctx con
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
 	next := scope.ExpectedRevision + 1
-	rows, err := w.Query(ctx, connectionDeletionBulkProgressReadSQL, append(scope.Inventory.args(), int64(next))...)
+	revision, err := bigintArgument(next)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	rows, err := w.Query(ctx, connectionDeletionBulkProgressReadSQL, append(scope.Inventory.args(), revision)...)
 	stored, err := readConnectionDeletionBulkProgress(ctx, rows, err)
 	if err != nil {
 		return kernel.RecoveryUnknown, err

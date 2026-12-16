@@ -46,12 +46,17 @@ func (p configuredPolicy) Decide(ctx context.Context, d authorization.DecisionCo
 	return p(ctx, d)
 }
 
+// integrationDSNVariable names the disposable loopback PostgreSQL control
+// database. golib's postgresql service exports it for integration tests, and
+// each test creates and drops only its own scim_<id> database through it.
+const integrationDSNVariable = "TEST_DATABASE_URL"
+
 func newNativeFixture(t *testing.T, additionalTenants ...identity.TenantID) *nativeFixture {
 	t.Helper()
-	dsn := os.Getenv("SCIM_POSTGRES_TEST_DSN")
+	dsn := os.Getenv(integrationDSNVariable)
 	parsed, err := pgx.ParseConfig(dsn)
-	if dsn == "" || err != nil || parsed.Host != "127.0.0.1" || parsed.Database != "scim_test" {
-		t.Fatal("explicit disposable loopback scim_test required")
+	if dsn == "" || err != nil || parsed.Host != "127.0.0.1" {
+		t.Fatal("explicit disposable loopback " + integrationDSNVariable + " required")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	t.Cleanup(cancel)

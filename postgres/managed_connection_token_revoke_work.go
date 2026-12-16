@@ -53,6 +53,7 @@ const managedTokenRevokeFenceSQL = `SELECT c.version::text,c.credential_id,c.cre
  WHERE c.tenant_id=$1 AND c.organization_id=$2 AND c.provider_id=$3 AND c.connection_id=$4
  FOR UPDATE OF c FOR SHARE OF m`
 
+// #nosec G101 -- SQL statement naming credential columns, not a credential.
 const managedTokenRevokeUpdateSQL = `UPDATE scim.connections SET state='revoked',version=$5::numeric,command_id=$6,effect_digest=$7
  WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 AND version=$8::numeric AND credential_id=$9 AND credential_digest=$10 AND configuration_digest=$11 AND state='active'`
 

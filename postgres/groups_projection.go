@@ -123,7 +123,10 @@ func (p *nativePhase) applyGroupProjection(ctx context.Context, w kernel.Work) (
 		}
 	}
 	if p.noOpPatch() {
-		generation := uint64(p.original.Generation)
+		generation, err := storedRevision(p.original.Generation)
+		if err != nil {
+			return identity.FeatureReceipt{}, err
+		}
 		return identity.FeatureReceipt{Operation: p.operation(), BeforeVersion: generation, AfterVersion: generation}, nil
 	}
 	var count int64

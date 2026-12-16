@@ -108,8 +108,20 @@ func (s *ManagedConnectionService) AdvanceSSOProviderConnectionSettlement(ctx co
 	if err != nil {
 		return zero, err
 	}
-	count, err := w.Exec(ctx, insertSSOProviderSettlementProgressSQL, append(args, int64(before.Revision), int64(after.Revision),
-		after.After, int64(after.SettledCount), after.Exhausted, string(after.CommandID))...)
+	beforeRevision, err := bigintArgument(before.Revision)
+	if err != nil {
+		return zero, err
+	}
+	afterRevision, err := bigintArgument(after.Revision)
+	if err != nil {
+		return zero, err
+	}
+	settled, err := bigintArgument(after.SettledCount)
+	if err != nil {
+		return zero, err
+	}
+	count, err := w.Exec(ctx, insertSSOProviderSettlementProgressSQL, append(args, beforeRevision, afterRevision,
+		after.After, settled, after.Exhausted, string(after.CommandID))...)
 	if err != nil {
 		return zero, err
 	}

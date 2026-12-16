@@ -80,7 +80,11 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionExternalIDs(ctx cont
 	if err != nil {
 		return zero, err
 	}
-	rows, err := s.pool.Raw().Query(ctx, connectionDeletionExternalIDProgressSQL, p.externalIDCheckpointArgs(request.ExpectedRevision+1)...)
+	args, err := p.externalIDCheckpointArgs(request.ExpectedRevision + 1)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	rows, err := s.pool.Raw().Query(ctx, connectionDeletionExternalIDProgressSQL, args...)
 	checkpoint, err := readExternalIDProgress(ctx, rows, err)
 	if err != nil || !p.matchesExternalIDReceipt(checkpoint, command.CommandID) {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
@@ -150,8 +154,16 @@ const externalIDProjectionUpdateTailSQL = `
 const connectionDeletionExternalIDUserUpdateSQL = `UPDATE scim.users original SET external_id='',resource=x.resource` + externalIDProjectionUpdateTailSQL
 const connectionDeletionExternalIDGroupUpdateSQL = `UPDATE scim.groups original SET resource=x.resource` + externalIDProjectionUpdateTailSQL
 
-func (p *managedBulkProgressWorker) externalIDCheckpointArgs(revision uint64) []any {
-	return append(p.scope.Inventory.args(), int64(revision))
+func (p *managedBulkProgressWorker) latestExternalIDCheckpointArgs() []any {
+	return append(p.scope.Inventory.args(), int64(math.MaxInt64))
+}
+
+func (p *managedBulkProgressWorker) externalIDCheckpointArgs(revision uint64) ([]any, error) {
+	bound, err := bigintArgument(revision)
+	if err != nil {
+		return nil, err
+	}
+	return append(p.scope.Inventory.args(), bound), nil
 }
 
 func readExternalIDProgress(ctx context.Context, rows connectionInventoryRows, err error) (externalIDProgress, error) {
@@ -197,7 +209,7 @@ func (p *managedBulkProgressWorker) applyExternalIDDisposition(ctx context.Conte
 	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, p.externalIDCheckpointArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, p.latestExternalIDCheckpointArgs()...)
 	before, err := readExternalIDProgress(ctx, rows, err)
 	if err != nil {
 		return err
@@ -213,10 +225,25 @@ func (p *managedBulkProgressWorker) applyExternalIDDisposition(ctx context.Conte
 	if err != nil {
 		return err
 	}
+	revision, err := bigintArgument(next.result.Revision)
+	if err != nil {
+		return err
+	}
+	hold, err := bigintArgument(next.result.HoldRevision)
+	if err != nil {
+		return err
+	}
+	processed, err := smallintArgument(next.result.Processed)
+	if err != nil {
+		return err
+	}
+	changed, err := smallintArgument(next.result.Changed)
+	if err != nil {
+		return err
+	}
 	scope := p.scope.Inventory
 	n, err := w.Exec(ctx, connectionDeletionExternalIDInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		int64(next.result.Revision), string(next.result.CommandID), int64(next.result.HoldRevision), next.phase, next.after,
-		int16(next.result.Processed), int16(next.result.Changed), at)
+		revision, string(next.result.CommandID), hold, next.phase, next.after, processed, changed, at)
 	if err != nil {
 		return err
 	}
@@ -325,8 +352,16 @@ func disposeExternalIDChunk(ctx context.Context, w kernel.Work, readSQL, updateS
 			return 0, identity.ConflictError{}
 		}
 	}
-	next.result.Processed += uint16(processed)
-	next.result.Changed += uint16(changes)
+	processedCount, err := boundedUint16(processed)
+	if err != nil {
+		return 0, err
+	}
+	changedCount, err := boundedUint16(changes)
+	if err != nil {
+		return 0, err
+	}
+	next.result.Processed += processedCount
+	next.result.Changed += changedCount
 	return processed, nil
 }
 
@@ -334,7 +369,7 @@ func (p *managedBulkProgressWorker) checkExternalIDDisposition(ctx context.Conte
 	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, p.externalIDCheckpointArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, p.latestExternalIDCheckpointArgs()...)
 	checkpoint, err := readExternalIDProgress(ctx, rows, err)
 	if err != nil {
 		return err
@@ -351,7 +386,11 @@ func (p *managedBulkProgressWorker) recoverExternalIDDisposition(ctx context.Con
 	if err != nil || binding != p.binding(p.input.CommandID) || registration != p.registration() || transition != expected {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
-	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, p.externalIDCheckpointArgs(p.externalIDDisposition.ExpectedRevision+1)...)
+	args, err := p.externalIDCheckpointArgs(p.externalIDDisposition.ExpectedRevision + 1)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	rows, err := w.Query(ctx, connectionDeletionExternalIDProgressSQL, args...)
 	checkpoint, err := readExternalIDProgress(ctx, rows, err)
 	if err != nil {
 		return kernel.RecoveryUnknown, err

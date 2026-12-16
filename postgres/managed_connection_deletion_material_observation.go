@@ -99,7 +99,11 @@ func readConnectionDeletionMaterialReadyUsing(ctx context.Context, reader connec
 	if !cutover {
 		return false, identity.UnavailableError{}
 	}
-	args := append(scope.Inventory.args(), int64(scope.HoldRevision), []byte{}, int64(2), managedConnectionStandalonePreparationGuardSQL)
+	hold, err := bigintArgument(scope.HoldRevision)
+	if err != nil {
+		return false, err
+	}
+	args := append(scope.Inventory.args(), hold, []byte{}, int64(2), managedConnectionStandalonePreparationGuardSQL)
 	rows, err = reader(ctx, observeConnectionDeletionStandalonePreparationsSQL, args...)
 	known, err := readConnectionDeletionStandalonePreparationPage(ctx, rows, err, nil, 1)
 	if err != nil {
