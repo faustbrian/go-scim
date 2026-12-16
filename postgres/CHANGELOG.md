@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Select the configured directory-source service actor for an exact SCIM scope
+  without observing authority, opening custody or renewing source expiry.
+
 - Prepare opaque source-pass finish custody from an original sealed terminal
   before Work. Derive both exact command commitments without exposing the
   observation, and reuse native epoch fences without provider IO under locks.
