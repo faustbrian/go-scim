@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Continue an exhausted native User inventory into Groups using sealed
+  terminal custody. Preserve original source authority, epoch, and expiry.
+- Let the registered generation-scoped SSO finish contributor fence the
+  original SCIM source epoch inside its existing Work, including before commit.
+
 - Fence the explicitly selected active-only ordinary Group withdrawal through
   Apply and final commit without changing unselected or role removal.
 

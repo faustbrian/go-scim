@@ -17,6 +17,9 @@ import (
 // Complete means this page exhausted that epoch's remaining keyset. Otherwise
 // Next retains original source custody. A full-capacity last page may require
 // one final empty read: no unbudgeted lookahead resource is examined.
+// Terminal retains only an exhausted page's original source for an explicit
+// sealed transition to Groups. It is zero on non-final pages and all failures;
+// it grants no mutation authority and does not finish an SSO generation.
 //
 // Byte overflow returns the zero page with no prefix, epoch or successor; retry
 // the original selection with a larger valid budget. Errors also return zero.
@@ -26,6 +29,7 @@ type DirectoryUserInventoryPage struct {
 	Epoch    DirectorySourceEpoch
 	Next     DirectoryUserInventoryPageCursor
 	Complete bool
+	Terminal DirectoryUserInventoryTerminal
 }
 
 // ReadDirectoryUserInventoryPage starts an opt-in bounded traversal under this
@@ -142,6 +146,12 @@ func (s *GroupsService) readDirectoryUserInventoryPage(ctx context.Context, obse
 	}
 	if err := recheckDirectoryUserInventoryPage(ctx, native, observation, arguments[:12], revision); err != nil {
 		return zero, err
+	}
+	if result.Complete {
+		// Groups must start from their own empty keyset, never the last User ID.
+		// Only this successfully rechecked final page can mint terminal custody.
+		cursor.after = ""
+		result.Terminal = DirectoryUserInventoryTerminal{source: cursor}
 	}
 	return result, nil
 }
