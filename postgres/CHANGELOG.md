@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Restore opaque SCIM User, Group, or terminal custody for an SSO source
+  page Advance after restart without renewing its deadline or reading
+  custody keys inside borrowed Work.
+
 - Fence exact SSO page Advance Work with the original native source and
   inventory epoch at Apply and commit. Existing Finish fences remain
   restricted to the Finish command.
