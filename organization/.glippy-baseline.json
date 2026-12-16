@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "entries": [
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "directory_reconciler.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "ed42b151a3812c268b95a85e40304a3b0cd68787ae591530547fbc13d4c13b85",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "directory_reconciler_test.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "8d02754971092f3d698d0cffa47418b5d318eb820e0575427b43d4318e3ed8f9",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-context",
+      "path": "directory_reconciler_test.go",
+      "message_key": "nil-context",
+      "source_fingerprint": "53ab5ce9e323a0704ee90be0e330d6fc2e4cf46cd7cca1b76e1f99a7f204b962",
+      "count": 1
+    }
+  ]
+}

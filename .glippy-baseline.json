@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "entries": [
+    {
+      "rule_id": "split-declaration-assignment",
+      "path": "budget.go",
+      "message_key": "split-declaration-assignment",
+      "source_fingerprint": "a61133ac471b24f5941239c8523a07efd96fae67a56599fe06f4a9a8ecd3e4c7",
+      "count": 1
+    },
+    {
+      "rule_id": "ineffective-assignment",
+      "path": "bulk_resolve_test.go",
+      "message_key": "ineffective-assignment",
+      "source_fingerprint": "bb488f787fc1572fff88700121c90650c0b92d65f207a8942f1cce2b7cba1356",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "bulk_response.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "203ab3cd5e307b96a7770a31c2a7f4d37bc19562a4e72623eb9cadd9551834e1",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "combined.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "94760eac042947c31ebf992c219f6fdcd452629f5db12558c0a5254428cc43d3",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "config.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "833430554fde18487d369a0f14f7d0306b6c3a292a49784df2ddd055f7259a78",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "connection_delete.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "e4bafcb07ad6d0ca537263f2d50a6b21c7c3137731e5bf8906ca97a557aab9b7",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "discovery.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "0796909531603e0ea395be08339800eaaa9dfe7ff2337e770d776694cca93924",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "discovery_admitted.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "2ee1c591120ebfa36e3e5aa9060ef4bce4e55faafd389971aa32e7a2ceb1568f",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "discovery_admitted.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "cfe314b7a43a5ecb54c9338f54358775cc7b3c7d7e8f4a70023d314b177d8db1",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "discovery_admitted_test.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "a37e4165db19d815b6f064a32f2ff84b7024261241efb155d607ebe54f93ab22",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "discovery_capabilities.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "bae71e04c55b0a256a59427e35c33bfe86c465f56ae51c09fb7254494f675efa",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "groups.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "52b89f06f0a7b098d2eaae1d11153559c21a58d20a8ef3d4f4467c5fad8af10b",
+      "count": 1
+    },
+    {
+      "rule_id": "error-type-assertion",
+      "path": "service.go",
+      "message_key": "error-type-assertion",
+      "source_fingerprint": "3f208084fdd250df6dc8b1df9ed601fed9b057f34e613db6c979ff0534469c0d",
+      "count": 1
+    },
+    {
+      "rule_id": "error-type-assertion",
+      "path": "service.go",
+      "message_key": "error-type-assertion",
+      "source_fingerprint": "54d2e7adfe2258fc1509e2bd3ad661187a637f61bc40e800980d95c6a67bdfb3",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "service.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "968e32fdce7c26b10dd7e8d162f64ddcaccf86b1e6824de56eba8619324cb113",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "service.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "c9eefed85219f9875ad72181f9b4cd5260b284857b84ce84077b26710c413953",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "service.go",
+      "message_key": "nil-dereference",
+      "source_fingerprint": "8d8e085f544170203b4aa6776869a589a36d057efe4f3d65997b7aae0b2048f6",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "service.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "7bd8bea39097bb23f52bdcb7b0662a266949b1573e98740a71409038eb2b1fd7",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "service.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "86f22c4b23432e9f51b1cb16f43df074af827be174ff4cf576573d577ebda357",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "service.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "a67da29740dc869d5d587123486455aaf535f070230aff3f9ef54cbd635d218c",
+      "count": 1
+    }
+  ]
+}
