@@ -160,7 +160,11 @@ func (p *nativePhase) ReconcileSCIMBulkDependency(ctx context.Context, w kernel.
 		if err != nil || count != 1 {
 			return false, identity.UnavailableError{}
 		}
-		skipped := kernel.SCIMBulkSkippedChild{CommandID: child.original.Command, Ordinal: uint16(child.row.Ordinal)}
+		ordinal, err := boundedUint16(child.row.Ordinal)
+		if err != nil {
+			return false, err
+		}
+		skipped := kernel.SCIMBulkSkippedChild{CommandID: child.original.Command, Ordinal: ordinal}
 		if err := w.PersistSCIMBulkChildSkipAudits(ctx, p, []kernel.SCIMBulkSkippedChild{skipped}); err != nil {
 			return false, err
 		}

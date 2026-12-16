@@ -263,8 +263,12 @@ func (p *managedBulkProgressWorker) applyDeletionSettlement(ctx context.Context,
 	if n != 1 {
 		return identity.ConflictError{}
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision)
+	if err != nil {
+		return err
+	}
 	n, err = w.Exec(ctx, connectionDeletionSettlementCascadeUpdateSQL,
-		append(scope.args(), int64(p.scope.ExpectedRevision), string(p.input.CommandID), eventID,
+		append(scope.args(), revision, string(p.input.CommandID), eventID,
 			strconv.FormatUint(scope.AggregateVersion+1, 10), at, effect[:])...)
 	if err != nil {
 		return err
@@ -305,7 +309,7 @@ func (p *managedBulkProgressWorker) requireDeletionSettlement(ctx context.Contex
 		event.BeforeVersion != p.scope.Inventory.AggregateVersion || event.AfterVersion != staged.Version {
 		return identity.ConflictError{}
 	}
-	rows, err = w.Query(ctx, connectionDeletionHoldReadSQL, p.deletionHoldReadArgs(math.MaxInt64)...)
+	rows, err = w.Query(ctx, connectionDeletionHoldReadSQL, p.latestDeletionHoldReadArgs()...)
 	hold, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil {
 		return err
@@ -334,8 +338,12 @@ func (p *managedBulkProgressWorker) requireSettlementTerminalMaterial(ctx contex
 	if !cutover {
 		return identity.UnavailableError{}
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision)
+	if err != nil {
+		return err
+	}
 	rows, err := w.Query(ctx, observeConnectionDeletionStandalonePreparationsSQL,
-		append(p.scope.Inventory.args(), int64(p.scope.ExpectedRevision), []byte{}, int64(2), managedConnectionStandalonePreparationGuardSQL)...)
+		append(p.scope.Inventory.args(), revision, []byte{}, int64(2), managedConnectionStandalonePreparationGuardSQL)...)
 	var usable, admitted bool
 	var original []byte
 	err = readSingleSSOProviderSettlementRow(rows, err, func(row settlementRow) error { return row.Scan(&usable, &admitted, &original) })
@@ -358,7 +366,7 @@ func (p *managedBulkProgressWorker) requireSettlementTerminalMaterial(ctx contex
 	}
 	staged := p.settlement.staged
 	material, err := settlementReadBool(ctx, w, connectionDeletionSettlementTerminalMaterialSQL,
-		append(p.scope.Inventory.args(), int64(p.scope.ExpectedRevision), string(p.input.CommandID), staged.EventID, strconv.FormatUint(staged.Version, 10))...)
+		append(p.scope.Inventory.args(), revision, string(p.input.CommandID), staged.EventID, strconv.FormatUint(staged.Version, 10))...)
 	if err != nil {
 		return err
 	}

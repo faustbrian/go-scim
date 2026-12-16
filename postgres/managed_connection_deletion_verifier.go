@@ -230,7 +230,7 @@ func (p *managedBulkProgressWorker) requireDeletionDispositionAdmission(ctx cont
 		return err
 	}
 	// The separate statement sees the latest revision after any lock wait.
-	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.deletionHoldReadArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.latestDeletionHoldReadArgs()...)
 	hold, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil {
 		return err
@@ -266,8 +266,12 @@ func (p *managedBulkProgressWorker) applyVerifierDisposition(ctx context.Context
 	if err != nil {
 		return err
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision)
+	if err != nil {
+		return err
+	}
 	n, err = w.Exec(ctx, connectionDeletionVerifierInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		int64(p.scope.ExpectedRevision), string(p.input.CommandID), at)
+		revision, string(p.input.CommandID), at)
 	if err != nil {
 		return err
 	}

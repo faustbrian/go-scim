@@ -44,8 +44,12 @@ func (s *ManagedConnectionService) RunConnectionDeletionBulkProgress(ctx context
 	if err != nil {
 		return zero, err
 	}
+	revision, err := bigintArgument(scope.ExpectedRevision + 1)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: original.CommandID}
+	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionBulkProgressReadSQL,
-		append(scope.Inventory.args(), int64(scope.ExpectedRevision+1))...)
+		append(scope.Inventory.args(), revision)...)
 	result, err := readConnectionDeletionBulkProgress(ctx, rows, err)
 	if err != nil || result.Revision != scope.ExpectedRevision+1 || result.CommandID != original.CommandID {
 		return zero, identity.UnknownCommitError{CommandID: original.CommandID}

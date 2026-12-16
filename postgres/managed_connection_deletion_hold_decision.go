@@ -120,7 +120,10 @@ func (s *ManagedConnectionService) RecordConnectionDeletionHold(ctx context.Cont
 	if err != nil {
 		return zero, err
 	}
-	args := worker.deletionHoldReadArgs(scope.ExpectedRevision + 1)
+	args, err := worker.deletionHoldReadArgs(scope.ExpectedRevision + 1)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionHoldReadSQL, args...)
 	record, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil || !worker.matchesHoldDecision(record, command.CommandID) {
@@ -251,8 +254,16 @@ const connectionDeletionHoldInsertSQL = `INSERT INTO scim.connection_delete_hold
  (cascade_id,generation,revision,command_id,state,authority_digest,reason_code,recorded_at)
  VALUES($1,$2::numeric,$3,$4,$5,$6,$7,$8) ON CONFLICT(cascade_id,generation,revision) DO NOTHING`
 
-func (p *managedBulkProgressWorker) deletionHoldReadArgs(revision uint64) []any {
-	return append(p.scope.Inventory.args(), int64(revision))
+func (p *managedBulkProgressWorker) latestDeletionHoldReadArgs() []any {
+	return append(p.scope.Inventory.args(), int64(math.MaxInt64))
+}
+
+func (p *managedBulkProgressWorker) deletionHoldReadArgs(revision uint64) ([]any, error) {
+	bound, err := bigintArgument(revision)
+	if err != nil {
+		return nil, err
+	}
+	return append(p.scope.Inventory.args(), bound), nil
 }
 
 func readConnectionDeletionHold(ctx context.Context, rows connectionInventoryRows, err error) (connectionDeletionHoldRecord, error) {
@@ -302,7 +313,7 @@ func (p *managedBulkProgressWorker) applyDeletionHold(ctx context.Context, w ker
 	// Read in a separate statement after the connection lock. At READ
 	// COMMITTED a statement that waits for that lock could have an older
 	// snapshot of the separate hold history.
-	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.deletionHoldReadArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.latestDeletionHoldReadArgs()...)
 	latest, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil {
 		return err
@@ -319,9 +330,13 @@ func (p *managedBulkProgressWorker) applyDeletionHold(ctx context.Context, w ker
 	if err != nil {
 		return err
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision + 1)
+	if err != nil {
+		return err
+	}
 	scope := p.scope.Inventory
 	n, err := w.Exec(ctx, connectionDeletionHoldInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		int64(p.scope.ExpectedRevision+1), string(p.input.CommandID), string(hold.state),
+		revision, string(p.input.CommandID), string(hold.state),
 		hold.authorityDigest[:], hold.reasonCode, time.UnixMicro(at.UnixMicro()).UTC())
 	if err != nil {
 		return err
@@ -342,7 +357,7 @@ func (p *managedBulkProgressWorker) requireDeletionHold(ctx context.Context, w k
 	if _, err := p.lockDeletionHold(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.deletionHoldReadArgs(math.MaxInt64)...)
+	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.latestDeletionHoldReadArgs()...)
 	record, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil {
 		return err
@@ -359,7 +374,11 @@ func (p *managedBulkProgressWorker) recoverDeletionHold(ctx context.Context, w k
 	if err != nil || binding != p.binding(p.input.CommandID) || registration != p.registration() || transition != expected {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
-	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, p.deletionHoldReadArgs(p.scope.ExpectedRevision+1)...)
+	args, err := p.deletionHoldReadArgs(p.scope.ExpectedRevision + 1)
+	if err != nil {
+		return kernel.RecoveryUnknown, err
+	}
+	rows, err := w.Query(ctx, connectionDeletionHoldReadSQL, args...)
 	record, err := readConnectionDeletionHold(ctx, rows, err)
 	if err != nil {
 		return kernel.RecoveryUnknown, err

@@ -99,6 +99,7 @@ func (p *bulkAdmissionPhase) childRows() ([]bulkChildRow, error) {
 // Frame each index separately so a retained child cannot be relabelled or
 // moved between requests, even when two child descriptions are identical.
 func bulkChildFingerprint(parent [32]byte, index int) []byte {
+	// #nosec G115 -- callers pass 0 <= index < len(children), and decoding caps children at MaxOperations (at most 1000).
 	frame := binary.BigEndian.AppendUint32(append([]byte("scim-native-bulk-child-v1\x00"), parent[:]...), uint32(index))
 	digest := sha256.Sum256(frame)
 	return digest[:]

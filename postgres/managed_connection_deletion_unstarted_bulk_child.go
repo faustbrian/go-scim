@@ -112,7 +112,16 @@ func (s ConnectionDeletionUnstartedBulkChildScope) recordID() string {
 }
 
 func (s ConnectionDeletionUnstartedBulkChildScope) args() []any {
-	return append(s.Inventory.args(), string(s.ParentID), int16(s.Ordinal), string(s.ChildID))
+	return append(s.Inventory.args(), string(s.ParentID), s.sqlOrdinal(), string(s.ChildID))
+}
+
+// sqlOrdinal returns the ordinal as its smallint column value. An ordinal
+// outside the column's 0..999 CHECK maps to -1, which matches no row.
+func (s ConnectionDeletionUnstartedBulkChildScope) sqlOrdinal() int16 {
+	if s.Ordinal < 0 || s.Ordinal >= 1000 {
+		return -1
+	}
+	return int16(s.Ordinal)
 }
 
 type unstartedBulkChildEvidence struct {
@@ -168,7 +177,7 @@ func (p *managedBulkProgressWorker) settleChild(ctx context.Context, w kernel.Wo
 		return err
 	}
 	count, err := w.Exec(ctx, connectionDeletionUnstartedChildSettleSQL, string(scope.ParentID),
-		int16(scope.Ordinal), string(scope.ChildID), string(p.input.CommandID))
+		scope.sqlOrdinal(), string(scope.ChildID), string(p.input.CommandID))
 	if err != nil {
 		return err
 	}

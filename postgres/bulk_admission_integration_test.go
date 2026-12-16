@@ -218,7 +218,7 @@ FROM identity.commands WHERE purpose=$1 AND state='pending'`, string(scim.Bulk))
 
 func bulkOnFixturePool(t *testing.T, f *nativeFixture, configure func(*database.PoolConfig)) *GroupBulkService {
 	t.Helper()
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 		configure(c)
 		return nil

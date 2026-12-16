@@ -63,7 +63,7 @@ func NewRateLimitedError(wait time.Duration) *Error {
 		seconds++
 	}
 	limited := failure(429, "")
-	limited.retryAfter = uint32(seconds)
+	limited.retryAfter = uint32(seconds) // #nosec G115 -- seconds is bounded to 1..3600 above.
 	return limited
 }
 

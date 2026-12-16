@@ -105,10 +105,14 @@ func managedReconcileResultOriginalFrame(binding managedReconcileResultBinding) 
 	if attribution.Validate(binding.Selector, binding.Limits) != nil {
 		return managedReconcileResultBindingFrame{}, false
 	}
+	cursorBytes, err := boundedUint32(len(binding.Selector.Cursor))
+	if err != nil {
+		return managedReconcileResultBindingFrame{}, false
+	}
 	return managedReconcileResultBindingFrame{
 		CommandID: binding.CommandID, Fingerprint: binding.Fingerprint,
 		Scope: binding.Scope, ConnectionVersion: binding.Selector.ExpectedVersion, Mode: binding.Selector.Mode, Limit: binding.Selector.Limit,
-		CursorDigest: sha256.Sum256([]byte(binding.Selector.Cursor)), CursorBytes: uint32(len(binding.Selector.Cursor)),
+		CursorDigest: sha256.Sum256([]byte(binding.Selector.Cursor)), CursorBytes: cursorBytes,
 		Configuration: binding.Configuration, Limits: binding.Limits,
 	}, true
 }

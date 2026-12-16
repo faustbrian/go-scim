@@ -103,10 +103,10 @@ func directoryUserInventoryCustodyProcessOwner(t *testing.T, input directoryUser
 	if _, err := identity.ParseSubjectID(id); err != nil {
 		t.Fatal("expected owned native-fixture database ID")
 	}
-	dsn := os.Getenv("SCIM_POSTGRES_TEST_DSN")
+	dsn := os.Getenv(integrationDSNVariable)
 	parsed, err := pgx.ParseConfig(dsn)
-	if dsn == "" || err != nil || parsed.Host != "127.0.0.1" || parsed.Database != "scim_test" {
-		t.Fatal("explicit disposable loopback scim_test required")
+	if dsn == "" || err != nil || parsed.Host != "127.0.0.1" {
+		t.Fatal("explicit disposable loopback " + integrationDSNVariable + " required")
 	}
 	pool, err := database.Connect(t.Context(), database.Config{DSN: dsn, MaxConns: 2, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = input.Database

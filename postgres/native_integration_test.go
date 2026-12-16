@@ -106,7 +106,7 @@ func TestNativeLostCommitReturnsOriginalResource(t *testing.T) {
 		t.Fatal(err)
 	}
 	fault := new(nativeCommitFault)
-	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+	pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 		c.ConnConfig.Database = name
 		c.ConnConfig.DialFunc = fault.dial
 		return nil
@@ -179,7 +179,7 @@ func TestNativeAuditAndOutboxFailureRollBackKernelAndProjection(t *testing.T) {
 				}
 				before := counts()
 				var reached atomic.Bool
-				pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv("SCIM_POSTGRES_TEST_DSN"), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
+				pool, err := database.Connect(f.ctx, database.Config{DSN: os.Getenv(integrationDSNVariable), MaxConns: 3, Configure: func(c *database.PoolConfig) error {
 					c.ConnConfig.Database = f.pool.Raw().Config().ConnConfig.Database
 					c.ConnConfig.RuntimeParams["client_min_messages"] = "notice"
 					c.ConnConfig.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) {

@@ -93,8 +93,12 @@ func (p *managedBulkProgressWorker) applyDeletionSCIM(ctx context.Context, w ker
 	if err != nil {
 		return identity.UnavailableError{}
 	}
+	revision, err := bigintArgument(p.scope.ExpectedRevision)
+	if err != nil {
+		return err
+	}
 	n, err := w.Exec(ctx, connectionDeletionSCIMInsertSQL, string(scope.CascadeID), strconv.FormatUint(scope.Generation, 10),
-		string(p.input.CommandID), wire, int64(version), time.UnixMicro(at.UnixMicro()).UTC(), int64(p.scope.ExpectedRevision))
+		string(p.input.CommandID), wire, int64(version), time.UnixMicro(at.UnixMicro()).UTC(), revision)
 	if err != nil {
 		return err
 	}

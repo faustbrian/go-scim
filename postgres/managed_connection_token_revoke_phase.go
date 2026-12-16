@@ -20,8 +20,8 @@ import (
 	lifecyclepg "github.com/faustbrian/go-transactional-outbox/postgres/identity"
 )
 
-const managedTokenRevokeAction = "identity.scim.connection-token-revoke"
-const managedTokenRevokeAuditAction = "identity.scim.revoke_token"
+const managedTokenRevokeAction = "identity.scim.connection-token-revoke" // #nosec G101 -- authorization action name, not a credential.
+const managedTokenRevokeAuditAction = "identity.scim.revoke_token"       // #nosec G101 -- audit action name, not a credential.
 const managedTokenRevokeMaximumInput = 16384
 
 // The original has no bearer material. The predecessor binding is the same
