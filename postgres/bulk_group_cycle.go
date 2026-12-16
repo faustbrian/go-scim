@@ -54,7 +54,12 @@ RETURNING parent.cutoff_active`
 const bulkCycleParentFail = bulkCycleParentFailureUpdate + `NOT parent.cutoff_active AND ` + bulkCycleFailedMembers
 const bulkCycleExternalParentFail = bulkCycleParentFailureUpdate + bulkCycleFailedMembers
 
-func (s *GroupBulkService) executeGroupCreateCycle(ctx context.Context, request BulkAdmissionRequest, parent *nativePhase, plan scim.BulkPlan, rows []bulkChildRow, ordinal int) (scim.BulkChildResult, error) {
+// executeGroupCreateCycle prepares the component from parent, which carries the
+// managed execution original. registered is the admitted parent phase the
+// coordinator holds as the Bulk feature contributor; the kernel's dependency
+// checkpoint reads its probe, so external dependencies are observed through it,
+// never through the parent copy.
+func (s *GroupBulkService) executeGroupCreateCycle(ctx context.Context, request BulkAdmissionRequest, registered, parent *nativePhase, plan scim.BulkPlan, rows []bulkChildRow, ordinal int) (scim.BulkChildResult, error) {
 	selected := rows[ordinal]
 	group := parent.bulk.components[selected.ComponentOrder]
 	members := make([]*bulkChildExecution, len(group.Operations))
@@ -80,7 +85,7 @@ func (s *GroupBulkService) executeGroupCreateCycle(ctx context.Context, request 
 	var failedExternal *bulkCycleDependency
 	if cycle != nil {
 		probe := &bulkDependencyProbe{cycle: cycle}
-		if err := parent.observeBulkDependency(ctx, probe); err != nil {
+		if err := registered.observeBulkDependency(ctx, probe); err != nil {
 			return scim.BulkChildResult{}, err
 		}
 		if probe.failed {

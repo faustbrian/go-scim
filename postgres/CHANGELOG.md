@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Block, skip or fail a cyclic Group Bulk component on its external
+  dependency again. Since managed Bulk execution started using a copy of
+  the admitted parent, the dependency checkpoint read the copy's probe,
+  so a cycle with a pending, failed or cutoff-skipped external
+  predecessor stayed admitted instead.
+
 - Seal native first-page User inventory custody before reading resources.
   A restart reads the first page at the original epoch and deadline without
   renewing authority or reusing continuation or terminal custody.

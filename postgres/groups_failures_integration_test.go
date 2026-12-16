@@ -222,8 +222,21 @@ func TestNativeGroupsPendingRecoveryUsesExactOriginalProjection(t *testing.T) {
 			healthy := groupsOnPool(t, f, f.pool)
 			response, err := healthy.Execute(f.ctx, request)
 			if mode == "overwritten" {
-				if protocolStatus(err) != 503 || len(response.Body) != 0 {
-					t.Fatal("lost correlation/advanced projection became rollback proof", err)
+				// The lost acknowledgement covered only the reservation, so no
+				// Work of the original command committed. The retry takes over
+				// the expired original command and runs its exact projection CAS
+				// against the winner. Its typed 412 is the original command's own
+				// terminal outcome, not an inference from the advanced projection.
+				if protocolStatus(err) != 412 || len(response.Body) != 0 {
+					t.Fatal("the original command must settle its own stale precondition against the winner", err)
+				}
+				if replayed, err := healthy.Execute(f.ctx, request); protocolStatus(err) != 412 || len(replayed.Body) != 0 {
+					t.Fatal("a later retry must replay the original command's terminal precondition denial", err)
+				}
+				var commands, aborted int
+				if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*),count(*) FILTER (WHERE encode(command_id,'hex')=$2 AND state='aborted')
+ FROM identity.commands WHERE purpose=$1`, string(scim.GroupPatch), original).Scan(&commands, &aborted); err != nil || commands != 1 || aborted != 1 {
+					t.Fatal("the denial must terminalize exactly the original command journal", commands, aborted, err)
 				}
 				if current, err := groups.Execute(f.ctx, groupRequest(f, scim.GroupGet, id, "", "", "")); err != nil || current.ETag != winnerResult.ETag || !bytes.Equal(current.Body, winnerResult.Body) {
 					t.Fatal("uncertain original overwrote the actual winning Group", err)
