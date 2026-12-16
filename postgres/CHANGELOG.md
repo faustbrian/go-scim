@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Read the epoch and original deadline from an authenticated first-page
+  User selector without querying current inventory or renewing authority.
+
 - Prepare first-page User custody specifically for SSO Advance. Preserve
   the initial selector's source, epoch and expiry without making it a
   continuation or committed-child recovery cursor.
