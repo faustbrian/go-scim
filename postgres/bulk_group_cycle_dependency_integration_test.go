@@ -261,3 +261,36 @@ func requireCycleGroupMembers(t *testing.T, projection scim.Resource, expected .
 		delete(remaining, resource)
 	}
 }
+
+func TestNativeBulkExecuteSettlesExternallyDependentGroupCycle(t *testing.T) {
+	f, service, runner := nativeBulkExecutionFixture(t)
+	request := BulkAdmissionRequest{Credential: f.bearer, Body: []byte(externallyDependentGroupCycleFixture)}
+	parent, err := service.Admit(f.ctx, request)
+	if err != nil || parent.ChildCount != 3 {
+		t.Fatal("admit the external predecessor and complete two-Group cycle", err)
+	}
+	wire, err := runner.ExecuteBulk(f.ctx, request)
+	if err != nil {
+		t.Fatal("one synchronous invocation must settle the predecessor and then the dependent cycle", err)
+	}
+	var response struct {
+		Operations []struct{ Method, BulkID, Status string }
+	}
+	if err := json.Unmarshal(wire, &response); err != nil || len(response.Operations) != 3 {
+		t.Fatal("decode the complete terminal response", err)
+	}
+	for ordinal, operation := range response.Operations {
+		if operation.Method != "POST" || operation.BulkID != []string{"prior", "first", "second"}[ordinal] || operation.Status != "201" {
+			t.Fatal("every original Group create must succeed in request order", ordinal, operation)
+		}
+	}
+	var groups, completed int
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT (SELECT count(*) FROM scim.groups),
+ (SELECT count(*) FROM scim.bulk_children WHERE parent_id=$1 AND status='succeeded' AND result_code=201)`, string(parent.CommandID)).Scan(&groups, &completed); err != nil ||
+		groups != 3 || completed != 3 {
+		t.Fatal("the synchronous run must commit all three original Groups and checkpoints", groups, completed, err)
+	}
+	if replay, err := runner.ExecuteBulk(f.ctx, request); err != nil || !bytes.Equal(replay, wire) {
+		t.Fatal("a retry must replay the exact terminal response", err)
+	}
+}

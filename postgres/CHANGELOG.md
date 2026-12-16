@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Block, skip or fail a cyclic Group Bulk component on its external
-  dependency again. Since managed Bulk execution started using a copy of
-  the admitted parent, the dependency checkpoint read the copy's probe,
-  so a cycle with a pending, failed or cutoff-skipped external
-  predecessor stayed admitted instead.
+- Execute cyclic Group Bulk components that depend on an earlier
+  operation again. Since managed Bulk execution began running the cycle
+  with a copy of the admitted parent, the dependency checkpoint found no
+  probe on the registered parent. Such a cycle never ran, even after its
+  predecessor succeeded, and was never blocked, skipped or failed either:
+  `ExecuteChild` returned 409 and `ExecuteBulk` returned 503. A dependency
+  probe the checkpoint never consults now fails closed with 503.
 
 - Seal native first-page User inventory custody before reading resources.
   A restart reads the first page at the original epoch and deadline without

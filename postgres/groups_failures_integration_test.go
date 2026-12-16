@@ -233,10 +233,14 @@ func TestNativeGroupsPendingRecoveryUsesExactOriginalProjection(t *testing.T) {
 				if replayed, err := healthy.Execute(f.ctx, request); protocolStatus(err) != 412 || len(replayed.Body) != 0 {
 					t.Fatal("a later retry must replay the original command's terminal precondition denial", err)
 				}
-				var commands, aborted int
-				if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*),count(*) FILTER (WHERE encode(command_id,'hex')=$2 AND state='aborted')
- FROM identity.commands WHERE purpose=$1`, string(scim.GroupPatch), original).Scan(&commands, &aborted); err != nil || commands != 1 || aborted != 1 {
-					t.Fatal("the denial must terminalize exactly the original command journal", commands, aborted, err)
+				var commands, aborted, events, generation int
+				if err := f.pool.Raw().QueryRow(f.ctx, `SELECT
+ (SELECT count(*) FROM identity.commands WHERE purpose=$1),
+ (SELECT count(*) FROM identity.commands WHERE purpose=$1 AND encode(command_id,'hex')=$2 AND state='aborted'),
+ (SELECT count(*) FROM public.identity_outbox_bindings o JOIN identity.commands c USING(command_id) WHERE c.purpose=$1),
+ (SELECT generation FROM scim.groups WHERE resource_id=$3)`, string(scim.GroupPatch), original, id).Scan(&commands, &aborted, &events, &generation); err != nil ||
+					commands != 1 || aborted != 1 || events != 0 || generation != 2 {
+					t.Fatal("the denial must terminalize exactly the original journal without an event or projection write", commands, aborted, events, generation, err)
 				}
 				if current, err := groups.Execute(f.ctx, groupRequest(f, scim.GroupGet, id, "", "", "")); err != nil || current.ETag != winnerResult.ETag || !bytes.Equal(current.Body, winnerResult.Body) {
 					t.Fatal("uncertain original overwrote the actual winning Group", err)
