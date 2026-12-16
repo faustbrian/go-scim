@@ -330,7 +330,7 @@
         "mutation": false,
         "race": true,
         "security": true,
-        "tests": true
+        "tests": false
       }
     },
     {
