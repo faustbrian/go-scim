@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Seal native first-page User inventory custody before reading resources.
+  A restart reads the first page at the original epoch and deadline without
+  renewing authority or reusing continuation or terminal custody.
+
 - Restore the exact original SCIM source observation for selected SSO child
   work without renewing its deadline or widening its inventory epoch.
 
