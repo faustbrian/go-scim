@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Prepare opaque source-pass finish custody from an original sealed terminal
+  before Work. Derive both exact command commitments without exposing the
+  observation, and reuse native epoch fences without provider IO under locks.
+
 - Continue an exhausted native User inventory into Groups using sealed
   terminal custody. Preserve original source authority, epoch, and expiry.
 - Let the registered generation-scoped SSO finish contributor fence the
