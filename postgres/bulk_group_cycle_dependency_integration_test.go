@@ -294,3 +294,30 @@ func TestNativeBulkExecuteSettlesExternallyDependentGroupCycle(t *testing.T) {
 		t.Fatal("a retry must replay the exact terminal response", err)
 	}
 }
+
+func TestNativeBulkDependencyProbeFailsClosedWhenTheCheckpointSkipsIt(t *testing.T) {
+	f, service := bulkChildExecutionFixture(t)
+	request := BulkAdmissionRequest{Credential: f.bearer, Body: []byte(externallyDependentGroupCycleFixture)}
+	if _, err := service.Admit(f.ctx, request); err != nil {
+		t.Fatal("admit the external predecessor and complete two-Group cycle", err)
+	}
+	ordinal := 1
+	registered, _, err := service.admitGraph(f.ctx, request, &ordinal)
+	if err != nil {
+		t.Fatal("replay the committed admission", err)
+	}
+	// The coordinator holds registered as the Bulk contributor, so its
+	// dependency checkpoint never consults a probe placed on a copy.
+	unregistered := *registered
+	var unavailable identity.UnavailableError
+	if err := unregistered.observeBulkDependency(f.ctx, &bulkDependencyProbe{}); !errors.As(err, &unavailable) {
+		t.Fatal("a probe the kernel checkpoint never consulted must fail closed", err)
+	}
+	if registered.dependency != nil || unregistered.dependency != nil {
+		t.Fatal("observation must not leave a probe behind")
+	}
+	var blocked int
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT count(*) FROM scim.bulk_children WHERE status<>'admitted'`).Scan(&blocked); err != nil || blocked != 0 {
+		t.Fatal("an unconsulted probe must not change any child", blocked, err)
+	}
+}
