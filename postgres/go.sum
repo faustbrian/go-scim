@@ -67,8 +67,6 @@ github.com/faustbrian/go-http-middleware/v2 v2.1.0 h1:r5wqXFcwXHo+2ADbr8bfQHI1Np
 github.com/faustbrian/go-http-middleware/v2 v2.1.0/go.mod h1:goKGI1nadKdGJafrwlIiAGFqEmawl3TZZzfIZLAGHKA=
 github.com/faustbrian/go-identifier/v2 v2.1.0 h1:+xwH2LH8WorpHeSviolBca83I/nAT7HqSunHqPacVB4=
 github.com/faustbrian/go-identifier/v2 v2.1.0/go.mod h1:Js70Ed9P2OFoP6fWMgJvzPb29O+sauJo687HIMK/ApU=
-github.com/faustbrian/go-identity v0.0.0-20261216052044-17437fa50628 h1:GbBMeaMQjekxYXC/JN8LksjKu+iNQwM2/uXXLGGFUsI=
-github.com/faustbrian/go-identity v0.0.0-20261216052044-17437fa50628/go.mod h1:rQVYCYlE7Yqc2aXGqHaOyVUsKECbBZOZVNJqEM4AmH4=
 github.com/faustbrian/go-identity v0.0.0-20261216074329-d15dbcbc7d13 h1:sivGctBPOW8Rqq4woUGeY2VtoN+kWCiXhT13ZYQW9kw=
 github.com/faustbrian/go-identity v0.0.0-20261216074329-d15dbcbc7d13/go.mod h1:rQVYCYlE7Yqc2aXGqHaOyVUsKECbBZOZVNJqEM4AmH4=
 github.com/faustbrian/go-identity/anonymous v0.0.0-20261130095311-3747b08ccf1d h1:JYW/kC1SWtsezZPfNnBH+5k+QZuUiP/0HckgF2S4L30=
@@ -153,8 +151,6 @@ github.com/faustbrian/go-identity/password/postgres v0.0.0-20261130100526-40c4f1
 github.com/faustbrian/go-identity/password/postgres v0.0.0-20261130100526-40c4f1038ccf/go.mod h1:TUaieZmqbuKpt+mUl42mZAyemrA1Fb+Ys2dplsqRjMQ=
 github.com/faustbrian/go-identity/phone v0.0.0-20261130094019-481305d3078f h1:v5K+i52Hkl5l8aPu+c5xVE9bKQS4J45pyu/wRcz3z4Q=
 github.com/faustbrian/go-identity/phone v0.0.0-20261130094019-481305d3078f/go.mod h1:4cWNOiGg/Em/0cPNqlVjoIk4K7/g9mcxx0zspY068oo=
-github.com/faustbrian/go-identity/postgres v0.0.0-20261216052540-5e80f5f46043 h1:WBbtUn3xgaTkSJMygL59+QjjmzXndwSne723cTK5/gQ=
-github.com/faustbrian/go-identity/postgres v0.0.0-20261216052540-5e80f5f46043/go.mod h1:tBv2kkY6vfyl4Hp0mp+3qEQswJ3oUhJUP6Q2080K1Go=
 github.com/faustbrian/go-identity/postgres v0.0.0-20261216074738-53102dc38787 h1:MJTMs/ho7SDT7ADK39BlFoCw1/r43W95FkKwNsnARZQ=
 github.com/faustbrian/go-identity/postgres v0.0.0-20261216074738-53102dc38787/go.mod h1:D9NgP1sDqlBReUB4/7CBB0K/sX0V6lSzME4XEtKxAxM=
 github.com/faustbrian/go-identity/reference v0.0.0-20261130114648-6f9140737c24 h1:uSFt7pJYb+KxenuukkLC9en0ZmJBU1h27oMRLLE9yDI=
