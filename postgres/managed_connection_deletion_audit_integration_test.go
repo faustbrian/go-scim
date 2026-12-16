@@ -192,10 +192,10 @@ func TestManagedConnectionDeletionAuditRefusesMissingOrCorruptRetainedOriginal(t
 			if err != nil || changed.RowsAffected() != 1 {
 				t.Fatal("corrupt exactly the actual original deletion binding", err)
 			}
-			// The deferred retention-revision foreign key queues a check for
-			// the changed binding, and ALTER TABLE refuses a table with pending
-			// trigger events. Run that check now; no revision references this
-			// deletion command.
+			// Deleting a binding queues a check for the deferred retention
+			// revision foreign key, and ALTER TABLE refuses a table with pending
+			// trigger events. Run deferred checks now; no revision references
+			// this deletion command.
 			if _, err := tx.Exec(f.ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
 				t.Fatal("check the deferred retained-audit references", err)
 			}

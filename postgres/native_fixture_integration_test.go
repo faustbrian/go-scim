@@ -82,8 +82,9 @@ func newNativeFixture(t *testing.T, additionalTenants ...identity.TenantID) *nat
 	}
 	t.Cleanup(func() {
 		// DROP DATABASE waits up to five seconds for the backends of closed
-		// sessions to exit. A shorter client deadline turned that wait into a
-		// false cleanup failure under load; a session still open fails here.
+		// sessions to exit and then forces a cluster checkpoint. A three-second
+		// client deadline could expire inside either step; a session still
+		// open fails here, and the error now names the cause.
 		bounded, stop := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stop()
 		if _, err := admin.Exec(bounded, "DROP DATABASE "+quoted); err != nil {
