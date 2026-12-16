@@ -10,7 +10,7 @@ import (
 )
 
 // DirectorySourcePassCursorKind selects the authenticated native custody purpose
-// to recover. The zero value denies; kinds cannot convert one purpose to another.
+// to prepare or recover. The zero value denies; kinds cannot convert purposes.
 type DirectorySourcePassCursorKind uint8
 
 const (
@@ -21,6 +21,9 @@ const (
 	// DirectorySourcePassUserTerminal selects genuine exhausted User custody,
 	// retained separately for the phase bridge and source-pass finish.
 	DirectorySourcePassUserTerminal
+	// DirectorySourcePassUserStart selects before-first-User custody only for
+	// Advance preparation, not committed-child cursor successor recovery.
+	DirectorySourcePassUserStart
 )
 
 // RecoverSealedDirectorySourcePassCursor authenticates existing server-internal
