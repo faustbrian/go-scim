@@ -81,10 +81,13 @@ func newNativeFixture(t *testing.T, additionalTenants ...identity.TenantID) *nat
 		t.Fatal("create owned database")
 	}
 	t.Cleanup(func() {
-		bounded, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		// DROP DATABASE waits up to five seconds for the backends of closed
+		// sessions to exit. A shorter client deadline turned that wait into a
+		// false cleanup failure under load; a session still open fails here.
+		bounded, stop := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stop()
 		if _, err := admin.Exec(bounded, "DROP DATABASE "+quoted); err != nil {
-			t.Error("database cleanup")
+			t.Error("database cleanup", err)
 		}
 	})
 	pool, err := database.Connect(ctx, database.Config{DSN: dsn, MaxConns: 8, Configure: func(c *database.PoolConfig) error { c.ConnConfig.Database = name; return nil }})
