@@ -13,7 +13,7 @@ import (
 )
 
 // DirectorySourcePassEpochField commits the exact retained source epoch to an
-// SSO source-pass finish command before reservation. It is not authority or a
+// SSO source-pass command before reservation. It is not authority or a
 // source observation. The command must also bind observation.Field(). Missing
 // scope, connection version or revision denies. The detached commitment must
 // not be logged or exposed in protocol responses.
@@ -54,7 +54,7 @@ func (s *GroupsService) RequireDirectorySourcePassEpoch(ctx context.Context, w k
 	if err := w.RequireFeatureCommand(ctx, owner, command); err != nil {
 		return err
 	}
-	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch)
+	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch, directorySourcePassEpochRegistration())
 }
 
 // RequireDirectorySourcePassEpochAtCommit rechecks original command custody,
@@ -67,11 +67,36 @@ func (s *GroupsService) RequireDirectorySourcePassEpochAtCommit(ctx context.Cont
 	if err := w.RequireFeatureExecutionCommand(ctx, owner, command); err != nil {
 		return err
 	}
-	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch)
+	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch, directorySourcePassEpochRegistration())
 }
 
-func (s *GroupsService) requireDirectorySourcePassEpoch(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, epoch DirectorySourceEpoch) error {
-	bindings, err := s.directorySourceBinding(ctx, w, owner, command, observation, directorySourcePassEpochRegistration())
+// RequireDirectorySourcePassAdvanceEpoch fences only the exact registered SSO
+// nonterminal page-advance owner's original Apply Work and command. It reuses
+// the original observation, epoch, authority and connection-lock checks without
+// granting page completion or effects. Include both original commitments before
+// reservation, propagate errors, and also invoke the corresponding AtCommit
+// fence. The incumbent source-pass finish entry points remain finish-only.
+func (s *GroupsService) RequireDirectorySourcePassAdvanceEpoch(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, epoch DirectorySourceEpoch) error {
+	if err := w.RequireFeatureCommand(ctx, owner, command); err != nil {
+		return err
+	}
+	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch, kernel.SSODirectorySyncSourcePassAdvanceRegistration())
+}
+
+// RequireDirectorySourcePassAdvanceEpochAtCommit rechecks the same original in
+// the exact page-advance owner's terminal CheckFeatureCommit invocation after
+// provisional effects. It cannot replace the Apply fence or renew custody.
+// Like the finish fence, it borrows Work and never decrypts, acquires new source
+// observations or opens a transaction. The original source deadline still binds.
+func (s *GroupsService) RequireDirectorySourcePassAdvanceEpochAtCommit(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, epoch DirectorySourceEpoch) error {
+	if err := w.RequireFeatureExecutionCommand(ctx, owner, command); err != nil {
+		return err
+	}
+	return s.requireDirectorySourcePassEpoch(ctx, w, owner, command, observation, epoch, kernel.SSODirectorySyncSourcePassAdvanceRegistration())
+}
+
+func (s *GroupsService) requireDirectorySourcePassEpoch(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, epoch DirectorySourceEpoch, registration kernel.FeatureRegistration) error {
+	bindings, err := s.directorySourceBinding(ctx, w, owner, command, observation, registration)
 	if err != nil {
 		return err
 	}
