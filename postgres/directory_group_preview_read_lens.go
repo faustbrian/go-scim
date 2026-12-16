@@ -11,14 +11,16 @@ import (
 
 // DirectoryGroupPreviewReadLens permits only bounded native User inventory,
 // direct Group-edge and original source-epoch reads. It privately retains the
-// exact authenticated Group continuation's owner, profile, epoch and original
-// admission/deadline. It never exposes a DirectorySourceObservation, which other
-// APIs can accept for mutation or managed work. Copies are safe for concurrent
+// authenticated Group continuation or exhausted User terminal's exact owner,
+// profile, epoch and original admission/deadline. It never exposes a
+// DirectorySourceObservation, which other APIs can accept for mutation or
+// managed work. Copies are safe for concurrent
 // reads and own no resources; zero, changed or expired originals deny. This is
 // neither an SSO checkpoint nor permission to apply any result.
 type DirectoryGroupPreviewReadLens struct {
-	owner  *GroupsService
-	cursor DirectoryGroupInventoryPageCursor
+	owner    *GroupsService
+	cursor   DirectoryGroupInventoryPageCursor
+	terminal bool
 }
 
 // ContinueSealedDirectoryGroupInventoryPageWithPreviewReads reads the same
@@ -120,6 +122,9 @@ func (l DirectoryGroupPreviewReadLens) ReadSourceEpoch(ctx context.Context) (Dir
 func (l DirectoryGroupPreviewReadLens) original(ctx context.Context) (DirectorySourceObservation, error) {
 	if l.owner == nil || l.owner.native == nil || ctx == nil || ctx.Err() != nil {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
+	}
+	if l.terminal {
+		return (DirectoryUserInventoryTerminal{source: l.cursor.source}).restore(l.owner.native)
 	}
 	return l.cursor.source.restore(l.owner.native)
 }

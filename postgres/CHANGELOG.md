@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Return original-bound targeted reads for the first Groups page selected
+  from exhausted User custody, including pages without a continuation.
+  Keep the original deadline, scope, and inventory epoch.
+
 - Restore opaque SCIM User, Group, or terminal custody for an SSO source
   page Advance after restart without renewing its deadline or reading
   custody keys inside borrowed Work.
