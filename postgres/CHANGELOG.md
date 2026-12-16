@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restore the exact original SCIM source observation for selected SSO child
+  work without renewing its deadline or widening its inventory epoch.
+
 - Return original-bound targeted reads for the first Groups page selected
   from exhausted User custody, including pages without a continuation.
   Keep the original deadline, scope, and inventory epoch.
