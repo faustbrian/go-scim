@@ -16,18 +16,22 @@ import (
 // result custody or execution capability. It starts no goroutines and owns no
 // pool or service lifetime. Zero is invalid.
 type ManagedConnectionCookieReconciler struct {
-	service *ManagedConnectionService
-	keys    []session.CSRFKey
+	service              *ManagedConnectionService
+	keys                 []session.CSRFKey
+	membershipWithdrawal bool
 }
 
-// ConnectionReconcileCookie retains one bounded, credential-free dry-run result
-// under the existing native request-key, command, protected audit and Work
-// owners. Only active managed connections and limits up to 128 are selected.
+// ConnectionReconcileCookie uses the protected, credential-free dry-run profile
+// by default, under the existing native request-key, command, audit and Work
+// owners. That profile selects active managed connections and limits up to 128.
 // Exact retries recover the original before reading fresh resource projections;
-// changed selectors conflict. No repair, connection version change or lifecycle
-// event is applied. Unknown outcomes never return a successful partial result.
+// changed selectors conflict. The dry-run applies no repair, connection version
+// change or lifecycle event. Unknown outcomes never return a successful result.
 // Fresh original-cookie org:scim-reconcile authority and the stored synchronizer
 // are required before admission, within Work, and before disclosure.
+// NewManagedConnectionCookieMembershipWithdrawalReconciler instead selects one
+// separately admitted native withdrawal for Apply, with limit one and no cursor.
+// That constructor rejects other modes; the ordinary one remains dry-run only.
 func (r *ManagedConnectionCookieReconciler) ConnectionReconcileCookie(ctx context.Context, auth organization.Authentication, token session.CSRFToken, key identity.IdempotencyKey, selector scim.ConnectionReconcileRequest) (scim.ConnectionReconcileResult, error) {
 	if r == nil || r.service == nil || ctx == nil {
 		return scim.ConnectionReconcileResult{}, ErrInvalidConfiguration
@@ -36,6 +40,12 @@ func (r *ManagedConnectionCookieReconciler) ConnectionReconcileCookie(ctx contex
 	defer cancel()
 	request := managedReconcileRequest{auth: auth, selector: selector, key: key}
 	cookie := &managedCookieAuthority{token: token, keys: r.keys}
+	if r.membershipWithdrawal {
+		if selector.Mode != scim.ConnectionReconcileApply {
+			return scim.ConnectionReconcileResult{}, identity.InvalidInputError{Field: "connection_reconciliation"}
+		}
+		return r.applyMembershipWithdrawal(ctx, request, cookie)
+	}
 	p, scope, intent, err := r.service.prepareManagedReconcileCookieCall(ctx, request, cookie)
 	if err != nil {
 		return scim.ConnectionReconcileResult{}, err

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Prepare one original managed connection membership withdrawal with the native
+  browser session, stored synchronizer and retry key. Retire only the selected
+  inactive or deleted User's exact source contribution through its own native
+  command, without changing the identity, SCIM projection or other-source grants.
+  Recover the same parent and child after a lost commit reply using retained
+  native receipts and the exact organization successor; preparation alone never
+  reports a completed withdrawal. Existing dry-run and public selection remain
+  unchanged.
+
+- Explicitly select that one-withdrawal Apply profile with
+  `NewManagedConnectionCookieMembershipWithdrawalReconciler`. The existing
+  constructor remains dry-run only. Public Go results acknowledge only the real
+  committed child; unsupported selectors and unknown outcomes never report a
+  completed removal. No HTTP route or general Apply capability is advertised.
+
 - Execute cyclic Group Bulk components that depend on an earlier
   operation again. Since managed Bulk execution began running the cycle
   with a copy of the admitted parent, the dependency checkpoint found no
