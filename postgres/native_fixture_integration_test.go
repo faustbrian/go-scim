@@ -47,7 +47,7 @@ func (p configuredPolicy) Decide(ctx context.Context, d authorization.DecisionCo
 }
 
 // integrationDSNVariable names the disposable loopback PostgreSQL control
-// database. golib's postgresql service exports it for integration tests, and
+// database. CI's PostgreSQL service exports it for integration tests, and
 // each test creates and drops only its own scim_<id> database through it.
 const integrationDSNVariable = "TEST_DATABASE_URL"
 

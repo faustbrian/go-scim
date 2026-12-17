@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Run CI with this repository's own `scripts/check.sh` and standard tools
+  pinned in `tools/go.mod`: `go vet`, race-enabled tests with the
+  `integration` tag against a PostgreSQL service container, glippy,
+  govulncheck, gosec and gitleaks. The repository no longer depends on
+  go-library-tools; `.golib.yaml`, `modules.json`, `packages.json`, the
+  Makefile and the cspell setup are removed.
+
 - Add an exact absent-edge selector for directory role withdrawals that require
   an explicitly active User in both native Apply and final Work. Preserve
   ordinary inactive and tombstoned User removal when the selector is omitted.

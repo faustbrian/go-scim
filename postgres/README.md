@@ -1405,7 +1405,7 @@ profiles and extensions require their own explicit owning contracts.
 Use task-owned Go caches and a disposable loopback PostgreSQL cluster. Ordinary
 unit/race/vet checks cover the public/codec boundaries; integration-tagged tests
 require `TEST_DATABASE_URL` selecting a disposable loopback control database,
-which golib's postgresql service supplies, and create/drop only their own
+which CI's PostgreSQL service supplies, and create/drop only their own
 isolated databases. They exercise
 discovery, complete Users CRUD/query semantics, retained success and terminal
 409/412 replay, real atomic owners, authority withdrawal, concurrent ETag writers,

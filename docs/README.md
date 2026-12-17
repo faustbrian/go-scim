@@ -1,6 +1,6 @@
 # Documentation
 
-[Repository entry](../README.md) · [Versioned ecosystem](https://github.com/faustbrian/go-library-tools/blob/v1.4.0/docs/ecosystem/README.md)
+[Repository entry](../README.md)
 
 This repository provides experimental, unreleased Users and Groups protocol profiles.
 These documents describe its public API and explicit authority/Store contracts;
