@@ -98,15 +98,10 @@ for module in "${modules[@]}"; do
       gosec)
         selected "$module" ${GOSEC_MODULES[@]+"${GOSEC_MODULES[@]}"} || continue
         echo "== $module: gosec"
-        # Pass the module's own package directories, so gosec does not wander
-        # into nested modules or testdata. Every #nosec must name its rules and
-        # give a reason.
-        (
-          cd "$module"
-          packages=()
-          while IFS= read -r dir; do packages+=("$dir"); done < <(GOWORK=off go list -f '{{.Dir}}' ./...)
-          tool gosec -nosec-require-rules -nosec-require-justification -exclude-generated "${packages[@]}"
-        ) ;;
+        # gosec misloads the large postgres package when given directories, so
+        # scan ./...; ./... stops at nested go.mod files. Every #nosec must
+        # name its rules and give a reason.
+        (cd "$module" && tool gosec -nosec-require-rules -nosec-require-justification -exclude-generated ./...) ;;
       api)
         selected "$module" ${API_MODULES[@]+"${API_MODULES[@]}"} || continue
         : "${API_BASE:?set API_BASE to the commit to compare against}"
