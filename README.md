@@ -11,6 +11,10 @@ with `ExecuteBulkChildWithProfile(..., BulkUserAddressesV1)`. Zero/default core
 selection and `ExecuteBulkChild` keep the original pre-addresses semantics.
 Native callers must retain the selected version with original request custody;
 the PostgreSQL adapter offers `BulkService.WithUserAddresses()` for that purpose.
+For fresh address-and-employment Bulk, select `BulkUserEmploymentV1` in both
+planning and `ExecuteBulkChildWithProfile`. This fixed core adds `title` and
+`userType`; it does not widen either earlier selector or inherit future ordinary
+User attributes. The native adapter retains it with `WithUserEmployment()`.
 
 Storage-neutral, HTTP-independent SCIM 2.0 **Users and Groups protocol profiles**, targeting
 Go 1.27. This is an unreleased implementation, not a turnkey provisioning backend,

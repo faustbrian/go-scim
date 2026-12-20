@@ -74,7 +74,8 @@ type BulkComponent struct {
 // for that resource. Parsing validates and deeply copies both selections;
 // identical shared schema IDs must have identical effective descriptors.
 // UserCoreProfile's zero value retains the original Bulk User core; selecting
-// BulkUserAddressesV1 adds addresses without changing Groups or old plans.
+// BulkUserAddressesV1 adds addresses; BulkUserEmploymentV1 additionally selects
+// title and userType. Neither changes Groups or existing fixed profiles.
 // Descriptors do not select runtime protocols or grant mutation authority.
 type BulkSchemaConfig struct {
 	UserExtensions  []Schema
@@ -144,7 +145,7 @@ func (p BulkPlan) CanonicalRequest() []byte { return slices.Clone(p.canonical) }
 // For compatibility, extensions applies to both resource types. Use
 // ParseBulkWithSchemas when the selected protocols have distinct descriptors.
 // Both parsers default to the original Bulk User core profile; only an explicit
-// UserCoreProfile selection in ParseBulkWithSchemas adds addresses.
+// UserCoreProfile selection in ParseBulkWithSchemas selects a later fixed core.
 func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limits) (BulkPlan, error) {
 	return ParseBulkWithSchemas(body, BulkSchemaConfig{UserExtensions: extensions, GroupExtensions: extensions}, policy, limits)
 }

@@ -11,6 +11,9 @@ const (
 	BulkUserCoreV1 BulkUserCoreProfile = iota
 	// BulkUserAddressesV1 adds only standard addresses to BulkUserCoreV1.
 	BulkUserAddressesV1
+	// BulkUserEmploymentV1 adds title and userType to BulkUserAddressesV1.
+	// It remains fixed independently of future ordinary User schema growth.
+	BulkUserEmploymentV1
 )
 
 // ExecuteBulkChildWithProfile executes a User child under an explicitly fixed
@@ -31,6 +34,8 @@ func bulkUserProfileFor(core BulkUserCoreProfile) (resourceProfile, bool) {
 	case BulkUserCoreV1:
 	case BulkUserAddressesV1:
 		profile.schema.Attributes = bulkUserAddressesAttributes()
+	case BulkUserEmploymentV1:
+		profile.schema.Attributes = bulkUserEmploymentAttributes()
 	default:
 		return resourceProfile{}, false
 	}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the explicit fixed `BulkUserEmploymentV1` core for title/userType alongside
+  addresses. Retain the original and address-only parser/execution profiles.
+
 - Keep schema descriptors immutable during concurrent User profile comparison.
 
 - Add ordinary User title/userType discovery, CRUD, PATCH and bounded queries
