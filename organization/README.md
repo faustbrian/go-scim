@@ -110,6 +110,24 @@ executor may support a narrower batch size than the pure mapper. The User
 mapper does not implement the SSO contributor and does not change the existing
 Group mapper or reconciler contract.
 
+### Read-only User target selection
+
+After independently authorizing and reading a native User inventory, call
+`DirectoryUserMapper.SelectDirectoryUserTarget` with a
+`DirectoryUserMappingObservation`. Supply the exact tenant, organization,
+provider, connection and mapping version together with the source resource ID
+and its **actual observed local User link**. The immutable mapper returns that
+link only when every coordinate and configured resource mapping agrees.
+Unconfigured resources, different links or source/version mismatches return
+`ErrMappingDenied` with no target; malformed input and a zero mapper return
+`ErrInvalidMappingInput`.
+
+This read-only profile does not require an admission or withdrawal action to
+be selected. It never matches an alias or fabricates a delta, command, source
+observation, receipt or checkpoint. It proves mapping policy only, not current
+source activity, membership or permission to apply a repair. Formatting and
+logging redact both observation and target; implicit serialization is rejected.
+
 ## Read-only membership drift classification
 
 `ClassifyDirectoryMembershipDrift` compares explicit source membership evidence

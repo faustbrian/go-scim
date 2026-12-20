@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add read-only User target selection from an exact source partition/version,
+  resource ID and actual local User link. Reject mismatches without selecting
+  admission or withdrawal; preserve immutable mapping and implicit redaction.
+
 - Add read-only configured Group target selection for an exact source
   partition/version and an actual local User link matching the snapshotted
   member mapping. Deny mismatches with no output or effects; protect implicit
