@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Support core User addresses in discovery, CRUD, atomic value-path PATCH,
+  bounded filter/sort/page and projection. Retain primary and version semantics,
+  enforce assigned core country alpha-2 format and preserve extension policies.
+- Preserve the original Bulk User core planner and add `ExecuteBulkChild` for
+  its unchanged execution schema/authority pipeline. Ordinary-only addresses
+  must not reinterpret retained Bulk path errors, bounds or child results.
+
 - Add `ParseBulkWithSchemas` for resource-specific User and Group extension
   planning and reference resolution. Preserve `ParseBulk`'s legacy shared
   descriptor selection and reject cross-resource or conflicting descriptors.

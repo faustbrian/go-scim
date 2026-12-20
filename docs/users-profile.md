@@ -1,5 +1,56 @@
 # Users profile decisions
 
+## Mailing addresses
+
+Core `addresses` follows [RFC 7643 sections 4.1.2 and 8.3](https://www.rfc-editor.org/rfc/rfc7643.html#section-4.1.2):
+a multi-valued complex attribute with optional writable `formatted`,
+`streetAddress`, `locality`, `region`, `postalCode`, `country`, `type` and
+`primary`. Formatted and street values may contain newlines. Suggested types
+are work, home and other; custom labels remain valid. An assigned country uses
+two ASCII letters (alpha-2 format), preserving spelling and case-insensitive
+comparison. Empty/null country values remain unassigned. This validates format,
+not an ISO assignment registry, geographical existence or deliverability.
+
+Existing rules supply one primary element, typed value-path PATCH, atomic
+rollback, required ETags, schema comparison, filtering and primary/first-element
+sorting using a scalar path such as `addresses.locality`. Projection can select
+individual children; replacement removes omitted address fields or the whole
+set. Invalid stored core country data withholds the resource/page, including a
+count-only page, rather than disclosing a malformed projection. The country
+constraint does not apply to unrelated extension fields named `country`.
+
+For example, include this ordinary User field in a create/replace request:
+
+```json
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "userName": "AddressPerson",
+  "addresses": [
+    {"type": "work", "locality": "Helsinki", "country": "FI", "primary": true},
+    {"type": "home", "formatted": "Postal destination\nSecond line"}
+  ]
+}
+```
+
+Use the returned resource ID and ETag for a PATCH such as
+`{"op":"replace","path":"addresses[type eq \"home\"].locality","value":"Tampere"}`.
+These are connection-scoped SCIM values, not verified contact data, login
+identifiers, organization membership, account linking or address validation.
+
+Addresses are an ordinary User profile, not a new Bulk planner version.
+`ParseBulk` and `ParseBulkWithSchemas` retain the original Bulk core schema;
+native User children select `ExecuteBulkChild` on the same authority/Store
+pipeline. Fresh Bulk address create/replace/PATCH data stays unselected, and
+historical Schema-1/2/3 preparations retain original bounds and child denials.
+Bulk attempts against a stored User containing ordinary-only attributes also
+fail closed instead of truncating that data. Fresh addresses Bulk support is a
+separate remaining profile requiring explicit versioned planner/execution
+selection; it is not enabled by this ordinary schema expansion.
+Upgrade native Bulk composition together with this root profile: its User child
+caller must select `ExecuteBulkChild`, not ordinary `Execute`. The matching
+native module pins this root contract; updating only the root dependency under
+an older Bulk adapter is not the supported composition.
+
 ## Phone numbers
 
 The core `phoneNumbers` profile follows RFC 7643 sections 4.1.2 and 8.3:

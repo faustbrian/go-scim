@@ -140,6 +140,8 @@ func (p BulkPlan) CanonicalRequest() []byte { return slices.Clone(p.canonical) }
 // mandatory at the future native owner before it persists or executes children.
 // For compatibility, extensions applies to both resource types. Use
 // ParseBulkWithSchemas when the selected protocols have distinct descriptors.
+// Both parsers retain the original Bulk User core profile; later ordinary-only
+// attributes such as addresses do not reinterpret retained child path errors.
 func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limits) (BulkPlan, error) {
 	return ParseBulkWithSchemas(body, BulkSchemaConfig{UserExtensions: extensions, GroupExtensions: extensions}, policy, limits)
 }
@@ -451,7 +453,7 @@ func (p *BulkPlan) resolveBulkReferences(limits Limits) error {
 }
 
 func bulkBodyReferences(doc map[string]any, op *BulkOperation, extensions []Schema, limits Limits) ([]bulkReference, error) {
-	core := userProfile().schema
+	core := bulkUserProfile().schema
 	if op.Target.ResourceType == "Group" {
 		core = groupProfile().schema
 	}

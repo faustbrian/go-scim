@@ -79,8 +79,11 @@ authorizes the resulting organization/provider connection, and executes:
 
 The fixed User schema supports `userName`, `name` (formatted, familyName,
 givenName, middleName, honorificPrefix and honorificSuffix), `displayName`,
-`active`, `emails` and `phoneNumbers` (value, type, primary and display), plus common `schemas`,
-`externalId`, server `id` and `meta`. Other optional core User attributes are not
+`active`, `emails` and `phoneNumbers` (value, type, primary and display), and
+`addresses` (formatted, streetAddress, locality, region, postalCode, country,
+type and primary), plus common `schemas`, `externalId`, server `id` and `meta`.
+Address countries use the optional alpha-2 format; values remain projection
+data, not verified addresses or identity authority. Other optional core User attributes are not
 part of this selected schema and are rejected, not silently discarded.
 Configured optional extensions are published with their exact schema descriptors.
 

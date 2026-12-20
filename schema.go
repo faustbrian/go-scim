@@ -55,6 +55,22 @@ func scalar(name, typ string) Attribute {
 	return Attribute{Name: name, Type: typ, Mutability: "readWrite", Returned: "default", Uniqueness: "none"}
 }
 func coreAttributes() []Attribute {
+	attributes := bulkUserCoreAttributes()
+	addresses := scalar("addresses", "complex")
+	addresses.MultiValued = true
+	for _, key := range []string{"formatted", "streetAddress", "locality", "region", "postalCode", "country"} {
+		addresses.SubAttributes = append(addresses.SubAttributes, scalar(key, "string"))
+	}
+	addressType := scalar("type", "string")
+	addressType.CanonicalValues = []string{"work", "home", "other"}
+	addresses.SubAttributes = append(addresses.SubAttributes, addressType, scalar("primary", "boolean"))
+	return append(attributes, addresses)
+}
+
+// Keep the admitted Bulk core profile fixed as ordinary User support grows.
+// Its path errors, reference graph and response bound belong to original
+// Schema1/2/3 custody; adding an ordinary attribute must not reinterpret them.
+func bulkUserCoreAttributes() []Attribute {
 	uname := scalar("userName", "string")
 	uname.Required = true
 	uname.Uniqueness = "server"
@@ -295,6 +311,9 @@ func (s *protocolService) normalize(doc map[string]any, old map[string]any) (Wri
 		if a.Required && !present(result.Attributes[a.Name]) {
 			return WritableResource{}, failure(400, "invalidValue")
 		}
+	}
+	if !s.validAddressCountries(result.Attributes) {
+		return WritableResource{}, failure(400, "invalidValue")
 	}
 	if s.profile.schema.ID == groupSchema {
 		members, err := s.normalizeGroupMembers(result.Attributes["members"], old["members"])

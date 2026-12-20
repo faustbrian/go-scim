@@ -327,6 +327,9 @@ func (s *protocolService) canonicalResource(r Resource) (Resource, error) {
 		}
 	}
 	r.Attributes = canonical
+	if !s.validAddressCountries(r.Attributes) {
+		return Resource{}, failure(503, "")
+	}
 	if s.profile.schema.ID == groupSchema {
 		members, err := s.normalizeGroupMembers(r.Attributes["members"], nil)
 		if err != nil {
