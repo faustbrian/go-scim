@@ -67,6 +67,7 @@ func (s *ManagedConnectionService) executeManagedDiscovery(ctx context.Context, 
 		UserStore: users, UserMapper: users, GroupStore: groups, GroupMapper: groups,
 		Authenticator: users, Authorizer: policy, Limits: configured.Limits,
 		GroupMembers: maximumMembers, BaseURL: configured.BaseURL, RequestTimeout: configured.MaximumDuration,
+		UserExtensions: configured.Extensions,
 	}
 	if providerConfig {
 		// A selection may advertise mixed Search. Bind the same real owner as

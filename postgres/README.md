@@ -10,6 +10,8 @@ transaction coordinator or command journal.
 The public service composes authorized discovery and Users create, get, replace,
 PATCH, delete, list and POST search with the root protocol's schema, filtering,
 sorting, attribute projection and pagination semantics.
+Explicit `Config.Extensions` selects additional User projection schemas with
+the same runtime and discovery contract; see the [native extension walkthrough](docs/user-extensions.md).
 Configured tenant and connection IDs contain 1..64 ASCII letters, digits,
 underscores or hyphens because the required native audit owner uses the exact
 tenant in its context and the exact connection ID as its subject. Organization
@@ -1397,8 +1399,8 @@ Group ID. Exhaustion denies the whole query, even `count=0`; it never
 returns a partial total. These budgets bound materialized live resources, not
 rows examined: retained tombstones can require broad index or table scans.
 Deployments must choose budgets and retention appropriate to their connection
-size and keep request timeouts bounded. Larger server-side query
-profiles and extensions require their own explicit owning contracts.
+size and keep request timeouts bounded. Larger server-side query profiles and
+authoritative native extension mappings require their own explicit owning contracts.
 
 ## Verification
 

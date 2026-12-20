@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Select explicit User extension schemas in native configuration. Keep their
+  immutable descriptors with the original connection profile and preserve
+  extension data through native provisioning, discovery, queries and PATCH
+  without adding authoritative identity mappings. Core-only profiles retain
+  their existing configuration identity.
+
 - Prepare one original managed connection membership withdrawal with the native
   browser session, stored synchronizer and retry key. Retire only the selected
   inactive or deleted User's exact source contribution through its own native

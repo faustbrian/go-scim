@@ -48,6 +48,7 @@ func (s *ManagedConnectionService) ExecuteManagedAdmittedRootSearch(ctx context.
 		RootSnapshotter: root, Authenticator: users, Authorizer: root,
 		Limits: configured.Limits, GroupMembers: maximumMembers,
 		BaseURL: configured.BaseURL, RequestTimeout: configured.MaximumDuration,
+		UserExtensions: configured.Extensions,
 	})
 	if err != nil {
 		return scim.Response{}, scim.NewError(503, "")

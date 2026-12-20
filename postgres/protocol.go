@@ -182,14 +182,12 @@ func (b *protocolBridge) MapUser(ctx context.Context, scope scim.Scope, r scim.W
 	if err != nil || scope != i.connection.Scope || !liveConnection(ctx, i.connection) {
 		return scim.WritableResource{}, identity.ForbiddenError{}
 	}
-	if len(r.Schemas) != 1 || r.Schemas[0] != "urn:ietf:params:scim:schemas:core:2.0:User" {
-		return scim.WritableResource{}, scim.NewError(400, "invalidValue")
-	}
-	// The root protocol already owns complete core-User schema validation and
+	// The root protocol already owns core and selected-extension validation and
 	// bounded complex/multivalue PATCH semantics. Only configured native scalar
 	// mappings add this adapter's field bound. Other attributes remain SCIM
 	// projection data: active is not global identity status, and emails/names
-	// never create verified identifiers or organization membership.
+	// never create verified identifiers or organization membership. Extensions
+	// likewise stay projection data, not additional native field mappings.
 	if _, err := mappedString(r.Attributes, "userName"); err != nil {
 		return scim.WritableResource{}, scim.NewError(400, "invalidValue")
 	}

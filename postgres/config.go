@@ -40,6 +40,9 @@ import (
 // privately from their exact persisted version, never through NewService.
 // GlobalAuthorityID selects the exact existing kernel deployment authority;
 // missing/disabled tenant authority is never bootstrapped by this adapter.
+// Extensions explicitly selects User projection schemas under the root SCIM
+// contract. Descriptors are deeply copied and bound to the original connection
+// profile; they do not map values into authoritative identity attributes.
 type Config struct {
 	Scope                           scim.Scope
 	ConnectionVersion               uint64
@@ -60,6 +63,7 @@ type Config struct {
 	IntentKey                       [32]byte
 	ActiveEnvelopeKeyID             string
 	Limits                          scim.Limits
+	Extensions                      []scim.Schema
 	BaseURL                         string
 	MaximumDuration                 time.Duration
 }
@@ -209,6 +213,15 @@ func newService(pool *database.Pool, c Config, keys *keyring.Provider) (*Service
 	if err != nil {
 		return bad()
 	}
+	s := &Service{pool: pool, config: func() Config { return c }, directory: directory, domain: domain, updates: updates, organizations: organizations, authority: authority, crypto: crypto}
+	bridge := &protocolBridge{service: s}
+	s.protocol, err = scim.NewUsersService(scim.Config{Store: bridge, Authenticator: bridge, Authorizer: bridge, Mapper: bridge, Limits: c.Limits, Extensions: c.Extensions, BaseURL: c.BaseURL, RequestTimeout: c.MaximumDuration})
+	if err != nil {
+		return bad()
+	}
+	// The root constructor validates bounded descriptor depth/count before
+	// either owner clones the caller's recursive schema slices.
+	c.Extensions = cloneUserExtensions(c.Extensions)
 	frame, err := json.Marshal(struct {
 		Scope                                                  scim.Scope
 		Version                                                uint64
@@ -222,18 +235,15 @@ func newService(pool *database.Pool, c Config, keys *keyring.Provider) (*Service
 		Schema                                                 identity.AttributeSchema
 		Username, Display, Comparison, RetryNamespace, BaseURL string
 		Limits                                                 scim.Limits
-	}{c.Scope, c.ConnectionVersion, c.Credential.id, c.Credential.expected, c.CredentialExpiresAt, c.ActorID, c.PolicyID, c.ConfigurationID, c.PolicyVersion, c.AuthorityNamespace, c.GlobalAuthorityID, c.FieldSchema, c.UserNameField, c.DisplayNameField, scim.UsernameComparisonProfile, c.RequestKeys.Namespace, c.BaseURL, c.Limits})
+		// Omission preserves the configuration identity of existing core-only
+		// connections and their original commands across this upgrade.
+		Extensions []scim.Schema `json:",omitempty"`
+	}{c.Scope, c.ConnectionVersion, c.Credential.id, c.Credential.expected, c.CredentialExpiresAt, c.ActorID, c.PolicyID, c.ConfigurationID, c.PolicyVersion, c.AuthorityNamespace, c.GlobalAuthorityID, c.FieldSchema, c.UserNameField, c.DisplayNameField, scim.UsernameComparisonProfile, c.RequestKeys.Namespace, c.BaseURL, c.Limits, c.Extensions})
 	if err != nil {
 		return bad()
 	}
-	profile := sha256.Sum256(frame)
+	s.profile = sha256.Sum256(frame)
 	clear(frame)
-	s := &Service{pool: pool, config: func() Config { return c }, profile: profile, directory: directory, domain: domain, updates: updates, organizations: organizations, authority: authority, crypto: crypto}
-	bridge := &protocolBridge{service: s}
-	s.protocol, err = scim.NewUsersService(scim.Config{Store: bridge, Authenticator: bridge, Authorizer: bridge, Mapper: bridge, Limits: c.Limits, BaseURL: c.BaseURL, RequestTimeout: c.MaximumDuration})
-	if err != nil {
-		return bad()
-	}
 	if _, _, err := s.coordinator(&nativePhase{service: s}); err != nil {
 		return bad()
 	}

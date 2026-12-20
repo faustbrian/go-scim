@@ -69,6 +69,17 @@ func (s *ManagedConnectionService) configureWriter(c ManagedConnectionWriteConfi
 	for i := range p.FieldSchema.Fields {
 		p.FieldSchema.Fields[i].Default.List = slices.Clone(p.FieldSchema.Fields[i].Default.List)
 	}
+	if len(p.Extensions) > 0 {
+		// Validate the root's bounded schema profile before recursively copying
+		// it into the retained template. Construction performs no callbacks/IO;
+		// each issued connection later receives its actual native bridge.
+		bridge := &protocolBridge{}
+		if _, err := scim.NewUsersService(scim.Config{Store: bridge, Mapper: bridge, Authenticator: bridge, Authorizer: bridge,
+			Limits: p.Limits, Extensions: p.Extensions, BaseURL: p.BaseURL, RequestTimeout: p.MaximumDuration}); err != nil {
+			return ErrInvalidConfiguration
+		}
+		p.Extensions = cloneUserExtensions(p.Extensions)
+	}
 	p.Coordinator.RetainedFingerprintKeys = maps.Clone(p.Coordinator.RetainedFingerprintKeys)
 	crypto, err := envelope.NewService(c.Keyring)
 	if err != nil {
