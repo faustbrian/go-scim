@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select explicitly configured Group-role targets from an exact observed
+  source edge and actual local User link without manufacturing an effect delta.
+  Retain partition/version denial, custom-role policy and implicit redaction.
+
 - Add read-only User target selection from an exact source partition/version,
   resource ID and actual local User link. Reject mismatches without selecting
   admission or withdrawal; preserve immutable mapping and implicit redaction.

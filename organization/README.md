@@ -76,6 +76,16 @@ edges with their explicit role IDs, or no result on failure.
 configuration without reading storage. It does not certify the Group edge,
 enrolled native team-role binding, provider or organization authority.
 
+`DirectoryRoleMapper.SelectDirectoryRoleTarget` also accepts an exact
+`DirectoryGroupMappingObservation` from an authorized native inventory. It
+selects only the configured team, custom role and actual local User link,
+without creating an effect delta or choosing an action. Foreign partitions,
+stale versions, unmapped resources and a changed local link return
+`ErrMappingDenied` with no target. This read-only selection proves no source
+activity, target eligibility or permission; mutation still requires the native
+SSO and organization owners. Its target redacts implicit diagnostics and denies
+implicit serialization.
+
 ## Opt-in User mapping
 
 `DirectoryUserMapper` separately selects User admission and source-owned
