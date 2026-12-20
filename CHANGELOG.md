@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add ordinary User title/userType discovery, CRUD, PATCH and bounded queries
+  as descriptive projection data. Retain every existing Bulk core profile.
+
 - Add a fixed opt-in address-aware Bulk User core for planning, reference
   resolution and child execution. Keep default/legacy profiles unchanged and
   use the same authority, validation, Store and atomic mutation pipeline.

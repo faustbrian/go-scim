@@ -55,7 +55,10 @@ func scalar(name, typ string) Attribute {
 	return Attribute{Name: name, Type: typ, Mutability: "readWrite", Returned: "default", Uniqueness: "none"}
 }
 func coreAttributes() []Attribute {
-	return bulkUserAddressesAttributes()
+	// RFC 7643 section 4.1.1 makes these descriptive User strings, not
+	// organization membership or authorization roles. Retained Bulk profiles
+	// below remain independent of ordinary User schema growth.
+	return append(bulkUserAddressesAttributes(), scalar("title", "string"), scalar("userType", "string"))
 }
 
 // Freeze Schema4's original core plus addresses independently of later

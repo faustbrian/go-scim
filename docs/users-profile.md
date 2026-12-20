@@ -1,5 +1,22 @@
 # Users profile decisions
 
+## Employment descriptors
+
+Core User `title` and `userType` follow RFC 7643 section 4.1.1: optional,
+single-valued, writable strings with default return and case-insensitive
+comparison. Custom `userType` values are permitted, not restricted to examples
+such as Employee and Contractor. They are descriptive connection-local data;
+neither field grants an organization role, membership or provisioning authority.
+Ordinary User CRUD, PATCH and bounded query/projection support these fields.
+Omitting a field in replacement removes it. Existing original and addresses-aware
+Bulk core profiles remain frozen and do not select these new paths or values.
+
+A stored User carrying either employment descriptor is also outside those
+frozen Bulk profiles. Later Bulk PUT, PATCH or DELETE may fail closed even when
+the new request mentions only previously supported fields, because the stored
+resource must satisfy the selected Bulk schema too. A combined employment-aware
+Bulk profile is required as a separate later profile; it is not implemented here.
+
 ## Mailing addresses
 
 Core `addresses` follows [RFC 7643 sections 4.1.2 and 8.3](https://www.rfc-editor.org/rfc/rfc7643.html#section-4.1.2):

@@ -83,7 +83,7 @@ authorizes the resulting organization/provider connection, and executes:
 - typed, redacted RFC Error envelopes, strong opaque ETags and required exact
   `If-Match` preconditions for replace, PATCH and delete.
 
-The fixed User schema supports `userName`, `name` (formatted, familyName,
+The fixed User schema supports `userName`, `title`, `userType`, `name` (formatted, familyName,
 givenName, middleName, honorificPrefix and honorificSuffix), `displayName`,
 `active`, `emails` and `phoneNumbers` (value, type, primary and display), and
 `addresses` (formatted, streetAddress, locality, region, postalCode, country,

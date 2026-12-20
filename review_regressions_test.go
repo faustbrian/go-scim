@@ -337,8 +337,8 @@ func TestReviewF10NoOpAddRetainsModificationTime(t *testing.T) {
 func TestReviewF10ExistingMemberDoesNotConsumeGrowthBudget(t *testing.T) {
 	tags := reviewAttribute("tags", "string")
 	tags.MultiValued = true
-	f := configuredProtocolFixture(t, func(c *scim.Config) { reviewSchema(tags)(c); c.Limits.ResourceAttributes = 256 })
-	values := make([]string, 256)
+	f := configuredProtocolFixture(t, func(c *scim.Config) { reviewSchema(tags)(c); c.Limits.ResourceAttributes = 512 })
+	values := make([]string, 512)
 	for i := range values {
 		values[i] = fmt.Sprintf("tag-%d", i)
 	}
