@@ -55,6 +55,12 @@ func scalar(name, typ string) Attribute {
 	return Attribute{Name: name, Type: typ, Mutability: "readWrite", Returned: "default", Uniqueness: "none"}
 }
 func coreAttributes() []Attribute {
+	return bulkUserAddressesAttributes()
+}
+
+// Freeze Schema4's original core plus addresses independently of later
+// ordinary User expansions, just as Schema1/2/3 retain their earlier core.
+func bulkUserAddressesAttributes() []Attribute {
 	attributes := bulkUserCoreAttributes()
 	addresses := scalar("addresses", "complex")
 	addresses.MultiValued = true

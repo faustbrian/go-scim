@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a fixed opt-in address-aware Bulk User core for planning, reference
+  resolution and child execution. Keep default/legacy profiles unchanged and
+  use the same authority, validation, Store and atomic mutation pipeline.
+
 - Support core User addresses in discovery, CRUD, atomic value-path PATCH,
   bounded filter/sort/page and projection. Retain primary and version semantics,
   enforce assigned core country alpha-2 format and preserve extension policies.

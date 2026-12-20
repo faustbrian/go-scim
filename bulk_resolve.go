@@ -82,7 +82,7 @@ func (p BulkPlan) ResolveOperation(index int, allocated map[int]string) (BulkOpe
 	if err != nil {
 		return BulkOperation{}, err
 	}
-	references, err := bulkBodyReferences(doc, &operation, p.extensionsFor(operation.Target.ResourceType), p.limits)
+	references, err := bulkBodyReferences(doc, &operation, p.coreFor(operation.Target.ResourceType), p.extensionsFor(operation.Target.ResourceType), p.limits)
 	if err != nil {
 		return BulkOperation{}, err
 	}

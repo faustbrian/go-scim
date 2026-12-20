@@ -37,19 +37,23 @@ Use the returned resource ID and ETag for a PATCH such as
 These are connection-scoped SCIM values, not verified contact data, login
 identifiers, organization membership, account linking or address validation.
 
-Addresses are an ordinary User profile, not a new Bulk planner version.
-`ParseBulk` and `ParseBulkWithSchemas` retain the original Bulk core schema;
-native User children select `ExecuteBulkChild` on the same authority/Store
-pipeline. Fresh Bulk address create/replace/PATCH data stays unselected, and
-historical Schema-1/2/3 preparations retain original bounds and child denials.
-Bulk attempts against a stored User containing ordinary-only attributes also
-fail closed instead of truncating that data. Fresh addresses Bulk support is a
-separate remaining profile requiring explicit versioned planner/execution
-selection; it is not enabled by this ordinary schema expansion.
-Upgrade native Bulk composition together with this root profile: its User child
-caller must select `ExecuteBulkChild`, not ordinary `Execute`. The matching
-native module pins this root contract; updating only the root dependency under
-an older Bulk adapter is not the supported composition.
+Ordinary User addresses do not change Bulk interpretation automatically.
+`ParseBulk`, default `ParseBulkWithSchemas`, and `ExecuteBulkChild` retain the
+original Bulk core. Those readers fail closed on stored Users outside that
+core instead of truncating their data.
+
+Explicitly select `BulkSchemaConfig.UserCoreProfile = BulkUserAddressesV1` for
+address-aware planning and `ExecuteBulkChildWithProfile` with the same core for
+execution. This fixed profile adds only addresses to the original Bulk core;
+it does not inherit future ordinary User attributes or widen Group paths.
+The native `BulkService.WithUserAddresses()` copy retains this choice in its
+existing sealed Schema4 preparation, with the original allocation and bound.
+Previously retained Schema1/2/3 preparations keep their original old core,
+path errors, input interpretation, audit classification and result bytes even
+under the selected service. New or unselected readers do not reinterpret a
+Schema4 preparation; unselected readers and older binaries reject it.
+Publish/select the matching root and native modules and upgrade all readers
+before enabling the new profile. No storage migration or new journal is needed.
 
 ## Phone numbers
 

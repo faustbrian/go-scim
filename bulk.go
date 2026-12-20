@@ -73,10 +73,13 @@ type BulkComponent struct {
 // User and Group planning and reference resolution. Nil/empty means core-only
 // for that resource. Parsing validates and deeply copies both selections;
 // identical shared schema IDs must have identical effective descriptors.
+// UserCoreProfile's zero value retains the original Bulk User core; selecting
+// BulkUserAddressesV1 adds addresses without changing Groups or old plans.
 // Descriptors do not select runtime protocols or grant mutation authority.
 type BulkSchemaConfig struct {
 	UserExtensions  []Schema
 	GroupExtensions []Schema
+	UserCoreProfile BulkUserCoreProfile
 }
 
 // BulkPlan is immutable, detached pure parsing/planning output. Its zero value
@@ -140,18 +143,21 @@ func (p BulkPlan) CanonicalRequest() []byte { return slices.Clone(p.canonical) }
 // mandatory at the future native owner before it persists or executes children.
 // For compatibility, extensions applies to both resource types. Use
 // ParseBulkWithSchemas when the selected protocols have distinct descriptors.
-// Both parsers retain the original Bulk User core profile; later ordinary-only
-// attributes such as addresses do not reinterpret retained child path errors.
+// Both parsers default to the original Bulk User core profile; only an explicit
+// UserCoreProfile selection in ParseBulkWithSchemas adds addresses.
 func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limits) (BulkPlan, error) {
 	return ParseBulkWithSchemas(body, BulkSchemaConfig{UserExtensions: extensions, GroupExtensions: extensions}, policy, limits)
 }
 
 // ParseBulkWithSchemas preserves ParseBulk's bounded pure planning contract,
 // selecting extension paths and reference slots only for their owning resource.
-// The zero schema configuration selects core-only Users and Groups. A configured
+// The zero schema configuration selects the original core-only Users and Groups. A configured
 // User descriptor cannot make a Group path valid, or vice versa. ResolveOperation
 // retains the same detached descriptor selections, not later caller changes.
 func ParseBulkWithSchemas(body []byte, schemas BulkSchemaConfig, policy BulkPolicy, limits Limits) (BulkPlan, error) {
+	if _, valid := bulkUserProfileFor(schemas.UserCoreProfile); !valid {
+		return BulkPlan{}, failure(400, "invalidValue")
+	}
 	if !limits.valid() || !policy.valid() || !validGroupExtensions(schemas.UserExtensions, limits) || !validGroupExtensions(schemas.GroupExtensions, limits) {
 		return BulkPlan{}, failure(400, "invalidValue")
 	}
@@ -171,7 +177,7 @@ func ParseBulkWithSchemas(body []byte, schemas BulkSchemaConfig, policy BulkPoli
 	if !exactEnvelope(doc, bulkRequestSchema) || len(children) == 0 {
 		return BulkPlan{}, failure(400, "invalidValue")
 	}
-	plan := BulkPlan{bulkIDPresent: make([]bool, len(children)), operations: make([]BulkOperation, 0, len(children)), schemas: BulkSchemaConfig{UserExtensions: cloneSchemas(schemas.UserExtensions), GroupExtensions: cloneSchemas(schemas.GroupExtensions)}, limits: limits}
+	plan := BulkPlan{bulkIDPresent: make([]bool, len(children)), operations: make([]BulkOperation, 0, len(children)), schemas: BulkSchemaConfig{UserExtensions: cloneSchemas(schemas.UserExtensions), GroupExtensions: cloneSchemas(schemas.GroupExtensions), UserCoreProfile: schemas.UserCoreProfile}, limits: limits}
 	if raw, supplied := lookup(doc, "failOnErrors"); supplied {
 		number, ok := raw.(json.Number)
 		if !ok {
@@ -426,7 +432,7 @@ func (p *BulkPlan) resolveBulkReferences(limits Limits) error {
 			if err != nil {
 				return err
 			}
-			bodyRefs, err := bulkBodyReferences(doc, op, p.extensionsFor(op.Target.ResourceType), limits)
+			bodyRefs, err := bulkBodyReferences(doc, op, p.coreFor(op.Target.ResourceType), p.extensionsFor(op.Target.ResourceType), limits)
 			if err != nil {
 				return err
 			}
@@ -452,11 +458,15 @@ func (p *BulkPlan) resolveBulkReferences(limits Limits) error {
 	return nil
 }
 
-func bulkBodyReferences(doc map[string]any, op *BulkOperation, extensions []Schema, limits Limits) ([]bulkReference, error) {
-	core := bulkUserProfile().schema
-	if op.Target.ResourceType == "Group" {
-		core = groupProfile().schema
+func (p BulkPlan) coreFor(resourceType string) Schema {
+	if resourceType == "Group" {
+		return groupProfile().schema
 	}
+	profile, _ := bulkUserProfileFor(p.schemas.UserCoreProfile)
+	return profile.schema
+}
+
+func bulkBodyReferences(doc map[string]any, op *BulkOperation, core Schema, extensions []Schema, limits Limits) ([]bulkReference, error) {
 	if op.Method != "PATCH" {
 		return bulkDocumentReferences(doc, core, extensions)
 	}

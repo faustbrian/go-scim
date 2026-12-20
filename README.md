@@ -5,6 +5,12 @@ GroupExtensions: groups}, policy, limits)` keeps extension paths and declared
 reference slots resource-specific through planning and `ResolveOperation`.
 It copies validated descriptors and performs no authorization or execution.
 The original `ParseBulk` keeps its shared-descriptor behavior for compatibility.
+For fresh address-aware Bulk, explicitly set
+`BulkSchemaConfig{UserCoreProfile: BulkUserAddressesV1}` and execute User children
+with `ExecuteBulkChildWithProfile(..., BulkUserAddressesV1)`. Zero/default core
+selection and `ExecuteBulkChild` keep the original pre-addresses semantics.
+Native callers must retain the selected version with original request custody;
+the PostgreSQL adapter offers `BulkService.WithUserAddresses()` for that purpose.
 
 Storage-neutral, HTTP-independent SCIM 2.0 **Users and Groups protocol profiles**, targeting
 Go 1.27. This is an unreleased implementation, not a turnkey provisioning backend,
