@@ -36,8 +36,8 @@ type Attribute struct {
 	Returned      string      `json:"returned"`
 	Uniqueness    string      `json:"uniqueness"`
 	SubAttributes []Attribute `json:"subAttributes,omitempty"`
-	// ReferenceTypes and CanonicalValues describe the fixed Group member
-	// schema. Configured extension use is unsupported and fails construction.
+	// ReferenceTypes and CanonicalValues describe fixed core schema descriptors.
+	// Configured extension use is unsupported and fails construction.
 	ReferenceTypes  []string `json:"referenceTypes,omitempty"`
 	CanonicalValues []string `json:"canonicalValues,omitempty"`
 }
@@ -65,10 +65,16 @@ func coreAttributes() []Attribute {
 	emails := scalar("emails", "complex")
 	emails.MultiValued = true
 	emails.SubAttributes = []Attribute{scalar("value", "string"), scalar("type", "string"), scalar("primary", "boolean"), scalar("display", "string")}
+	// RFC 7643 sections 4.1.2 and 8.3 define phone numbers as ordinary
+	// multivalued User data, not verified phone identifiers or login authority.
+	phones := scalar("phoneNumbers", "complex")
+	phones.MultiValued = true
+	phones.SubAttributes = []Attribute{scalar("value", "string"), scalar("type", "string"), scalar("primary", "boolean"), scalar("display", "string")}
+	phones.SubAttributes[1].CanonicalValues = []string{"work", "home", "mobile", "fax", "pager", "other"}
 	password := scalar("password", "string")
 	password.Mutability = "writeOnly"
 	password.Returned = "never"
-	return []Attribute{uname, name, scalar("displayName", "string"), scalar("active", "boolean"), emails, password}
+	return []Attribute{uname, name, scalar("displayName", "string"), scalar("active", "boolean"), emails, phones, password}
 }
 func commonAttributes() []Attribute {
 	id := scalar("id", "string")

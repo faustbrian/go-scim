@@ -73,7 +73,7 @@ authorizes the resulting organization/provider connection, and executes:
 
 The fixed User schema supports `userName`, `name` (formatted, familyName,
 givenName, middleName, honorificPrefix and honorificSuffix), `displayName`,
-`active` and `emails` (value, type, primary and display), plus common `schemas`,
+`active`, `emails` and `phoneNumbers` (value, type, primary and display), plus common `schemas`,
 `externalId`, server `id` and `meta`. Other optional core User attributes are not
 part of this selected schema and are rejected, not silently discarded.
 Configured optional extensions are published with their exact schema descriptors.

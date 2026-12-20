@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Support core User phoneNumbers discovery, CRUD, value-path PATCH, bounded
+  filtering/sorting/pagination and projection without creating verified phone
+  identifiers or login authority.
+
 - Run CI with this repository's own `scripts/check.sh` and standard tools
   pinned in `tools/go.mod`: `go vet`, race-enabled tests with the
   `integration` tag against a PostgreSQL service container, glippy,

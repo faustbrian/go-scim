@@ -1,5 +1,17 @@
 # Users profile decisions
 
+## Phone numbers
+
+The core `phoneNumbers` profile follows RFC 7643 sections 4.1.2 and 8.3:
+multi-valued complex data with writable `value`, `type`, `primary` and `display`.
+Discovery publishes the suggested types work, home, mobile, fax, pager and other;
+custom type strings remain accepted. Values retain their supplied spelling,
+including `tel:` URIs, rather than asserting region-dependent normalization.
+The ordinary schema rules enforce one primary value and support value-path
+PATCH, filtering, primary-value sorting and field projection. Replacement
+removes omitted phone numbers. These are connection-scoped SCIM projection
+values, not verified phone identifiers, login factors or phone-number ownership.
+
 ## Ownership and outcomes
 
 The root package owns protocol admission, schema validation, filtering, sorting,
