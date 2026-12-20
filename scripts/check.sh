@@ -26,7 +26,9 @@ API_MODULES=()
 TEST_TAGS="integration"
 # go test -timeout, e.g. "30m" for slow integration suites; empty keeps the
 # default of 10 minutes per package.
-TEST_TIMEOUT=""
+# The native PostgreSQL race suite has exceeded Go's ten-minute package limit
+# while still advancing through individual integration cases.
+TEST_TIMEOUT="20m"
 # false runs build, vet and test per module against its own go.mod, for repos
 # whose modules pin versions that cannot share one workspace.
 WORKSPACE=true
