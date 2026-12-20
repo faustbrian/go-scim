@@ -250,6 +250,11 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	execute := s.groups.Execute
 	if !groupOperation(operation) {
 		execute = s.native.protocol.ExecuteBulkChild
+		if parent.bulk.planner == bulkPlannerUserAddresses {
+			execute = func(ctx context.Context, request scim.Request) (scim.Response, error) {
+				return s.native.protocol.ExecuteBulkChildWithProfile(ctx, request, scim.BulkUserAddressesV1)
+			}
+		}
 	}
 	response, err := execute(ctx, scim.Request{Operation: operation, ResourceID: target, IfMatch: phase.ifMatch, Credential: request.Credential, Body: resolved.Data, ContentType: "application/scim+json"})
 	if err != nil {

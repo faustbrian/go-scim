@@ -24,6 +24,7 @@ type bulkAdmissionPhase struct {
 	planner                      uint8
 	planning                     *bulkPlanning
 	legacyPlanning               *bulkPlanning
+	resourcePlanning             *bulkPlanning
 	managedUserDelete            bool
 	managedUserReplace           bool
 	managedUserPatch             bool
@@ -57,11 +58,16 @@ const (
 	bulkPreparationLegacy          uint8 = 1
 	bulkPreparationAuditAdmit      uint8 = 2
 	bulkPreparationResourceSchemas uint8 = 3
+	bulkPreparationUserAddresses   uint8 = 4
 	bulkPlannerLegacy              uint8 = 0
 	bulkPlannerResourceSchemas     uint8 = 1
+	bulkPlannerUserAddresses       uint8 = 2
 )
 
 func (p *nativePhase) prepareBulkRequest(ctx context.Context, b kernel.RequestKeyPreparationBinding) ([]byte, error) {
+	if p.bulk.planner == bulkPlannerUserAddresses {
+		return p.prepareBulkRequestVersion(ctx, b, bulkPreparationUserAddresses)
+	}
 	return p.prepareBulkRequestVersion(ctx, b, bulkPreparationResourceSchemas)
 }
 
@@ -152,26 +158,35 @@ func (p *nativePhase) restoreBulkRequest(ctx context.Context, b kernel.RequestKe
 	return err
 }
 
-// Old sealed preparations did not select a planner. Their exact nil-descriptor
-// graph and error-only bound remain authoritative, even if today's descriptors
-// would make a formerly invalid child executable. Maximum is not a version tag.
+// The authenticated preparation schema selects the exact original parser and
+// child core. Later selected addresses or extensions cannot make a formerly
+// invalid retained child executable. Maximum is not a version tag.
 func (p *bulkAdmissionPhase) restorePlanning(schema uint8) bool {
 	var planner uint8
+	var original *bulkPlanning
 	switch schema {
 	case bulkPreparationLegacy, bulkPreparationAuditAdmit:
 		planner = bulkPlannerLegacy
+		original = p.legacyPlanning
 	case bulkPreparationResourceSchemas:
 		planner = bulkPlannerResourceSchemas
+		original = p.resourcePlanning
+	case bulkPreparationUserAddresses:
+		// Unselected deployments can read old custody, not enable a new core.
+		if p.planner != bulkPlannerUserAddresses {
+			return false
+		}
+		planner = bulkPlannerUserAddresses
 	default:
 		return false
 	}
 	if planner == p.planner {
 		return p.planning == nil || p.planning.denial == nil
 	}
-	if planner != bulkPlannerLegacy || p.planning == nil || p.legacyPlanning == nil {
+	if p.planning == nil || original == nil || original.denial != nil {
 		return false
 	}
-	*p.planning = *p.legacyPlanning
+	*p.planning = *original
 	p.planner = planner
 	p.children, p.components = p.planning.plan.Operations(), p.planning.plan.Components()
 	p.cutoff, p.maximum = p.planning.plan.FailOnErrors(), p.planning.response.MaximumBytes()
@@ -179,7 +194,7 @@ func (p *bulkAdmissionPhase) restorePlanning(schema uint8) bool {
 }
 
 func (p *bulkAdmissionPhase) validAllocation(input bulkPreparedInput, command identity.CommandID) bool {
-	if (input.Schema != bulkPreparationLegacy && input.Schema != bulkPreparationAuditAdmit && input.Schema != bulkPreparationResourceSchemas) ||
+	if (input.Schema != bulkPreparationLegacy && input.Schema != bulkPreparationAuditAdmit && input.Schema != bulkPreparationResourceSchemas && input.Schema != bulkPreparationUserAddresses) ||
 		input.Parent != command || input.Profile != p.profile || input.Maximum != p.maximum ||
 		len(input.Allocations) != len(p.children) || input.At.IsZero() || input.At.Year() < 1 || input.At.Year() > 9999 || !input.At.Equal(input.At.Truncate(time.Microsecond)) {
 		return false

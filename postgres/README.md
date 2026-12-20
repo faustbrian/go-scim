@@ -739,6 +739,18 @@ Cycles containing Users remain unsupported. The Group-only constructor does
 not accept a User operation. Select mixed Bulk only when every executor for
 that connection can resume mixed requests.
 
+For fresh User address create/replace/PATCH and ordinary address-bearing
+targets, select `bulk = bulk.WithUserAddresses()`. This copy selects the fixed
+address-aware core only for newly allocated Schema4 preparations. Existing
+Schema1/2/3 custody retains its exact old parser, execution core, allocation,
+response bound and terminal results. Even when new response planning overflows,
+only an authenticated existing older preparation can recover its original
+valid plan; a fresh rejected request obtains no custody. Default constructors
+stay on the old core, and unselected or older readers reject Schema4. Upgrade
+all readers on the connection before selecting addresses. The existing
+encrypted kernel preparation and native child transaction remain the only
+owners; there is no new SQL, migration, registry or HTTP route.
+
 Call `BulkService.ExecuteBulk(ctx, request)` to admit and drive the existing
 native graph in dependency order within the configured request deadline. It
 resumes from retained checkpoints and returns only the full, currently

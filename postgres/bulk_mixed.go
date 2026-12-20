@@ -36,6 +36,19 @@ func (s *BulkService) WithTypedValidation() *BulkService {
 	return &BulkService{graph: s.graph.WithTypedValidation()}
 }
 
+// WithUserAddresses returns a copy selecting the fixed address-aware User
+// core for fresh Bulk admissions. Historical preparations retain their original
+// core and results. Upgrade readers before selecting this profile; older or
+// unselected readers reject its new sealed preparation schema.
+func (s *BulkService) WithUserAddresses() *BulkService {
+	if s == nil || s.graph == nil {
+		return nil
+	}
+	graph := *s.graph
+	graph.userAddresses = true
+	return &BulkService{graph: &graph}
+}
+
 func (s *BulkService) executor() *GroupBulkService {
 	if s == nil {
 		return nil

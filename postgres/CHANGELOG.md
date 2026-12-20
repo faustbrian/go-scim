@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `BulkService.WithUserAddresses()` for fresh address-aware Bulk using
+  authenticated Schema4 preparation in the existing request-key owner. Retain
+  exact Schema1/2/3 plans, execution, bounds and results; unselected readers
+  reject the new schema. No storage migration or additional journal is added.
+
 - Keep native Bulk User children on the original core schema when ordinary
   User addresses are selected. Preserve original Schema-1/2/3 planning, bounds
   and typed results; new address Bulk data remains explicitly unselected.
