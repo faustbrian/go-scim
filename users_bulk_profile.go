@@ -64,6 +64,10 @@ func (s *UsersService) executeBulkChild(ctx context.Context, request Request, co
 	}
 	switch request.Operation {
 	case UserCreate, UserReplace, UserPatch, UserDelete:
+	case ServiceProviderConfig, SchemasList, SchemaGet, ResourceTypesList, ResourceTypeGet,
+		UserGet, UserList, UserSearch, Search, GroupCreate, GroupGet, GroupReplace,
+		GroupPatch, GroupDelete, GroupList, GroupSearch, Bulk:
+		return Response{}, failure(501, "")
 	default:
 		return Response{}, failure(501, "")
 	}
