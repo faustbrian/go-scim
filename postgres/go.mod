@@ -17,7 +17,7 @@ require (
 	github.com/faustbrian/go-organization v0.0.0-20261215190411-c2e400bc4f38
 	github.com/faustbrian/go-organization/postgres v0.0.0-20261217134233-ba67674a6a02
 	github.com/faustbrian/go-postgres v1.1.1-0.20260912090843-61261695bcc7
-	github.com/faustbrian/go-scim v0.0.0-20261220121123-f21000bbfcfa
+	github.com/faustbrian/go-scim v0.0.0-20261220124038-10be1779dcf8
 	github.com/faustbrian/go-secret-envelope/v2 v2.0.2
 	github.com/faustbrian/go-transactional-outbox/postgres/identity v0.0.0-20261126134407-a906b32ea083
 	github.com/faustbrian/go-transactional-outbox/v2 v2.1.2

@@ -751,6 +751,17 @@ all readers on the connection before selecting addresses. The existing
 encrypted kernel preparation and native child transaction remain the only
 owners; there is no new SQL, migration, registry or HTTP route.
 
+For fresh Bulk operating on ordinary Users with `title` or `userType`, select
+`bulk = bulk.WithUserEmployment()` instead. This fixed core includes addresses
+and the two descriptive employment strings. New admissions use sealed Schema5;
+existing Schema1/2/3/4 preparations retain their exact prior meaning, including
+invalid employment paths. Default and address-only executors reject Schema5.
+Upgrade every reader before selecting it. The last explicit core selector on a
+copied `BulkService` wins; it never changes an already retained preparation.
+The original current authority, conditional ETags and atomic native child
+transaction remain in force. This does not select managed Bulk or map
+employment values into identity attributes, memberships or authorization roles.
+
 Call `BulkService.ExecuteBulk(ctx, request)` to admit and drive the existing
 native graph in dependency order within the configured request deadline. It
 resumes from retained checkpoints and returns only the full, currently

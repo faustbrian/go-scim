@@ -250,9 +250,16 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	execute := s.groups.Execute
 	if !groupOperation(operation) {
 		execute = s.native.protocol.ExecuteBulkChild
-		if parent.bulk.planner == bulkPlannerUserAddresses {
+		var selected scim.BulkUserCoreProfile
+		switch parent.bulk.planner {
+		case bulkPlannerUserAddresses:
+			selected = scim.BulkUserAddressesV1
+		case bulkPlannerUserEmployment:
+			selected = scim.BulkUserEmploymentV1
+		}
+		if selected != scim.BulkUserCoreV1 {
 			execute = func(ctx context.Context, request scim.Request) (scim.Response, error) {
-				return s.native.protocol.ExecuteBulkChildWithProfile(ctx, request, scim.BulkUserAddressesV1)
+				return s.native.protocol.ExecuteBulkChildWithProfile(ctx, request, selected)
 			}
 		}
 	}

@@ -29,7 +29,7 @@ type GroupBulkService struct {
 	managedUserReplace    bool
 	managedUserPatch      bool
 	retainTypedValidation bool
-	userAddresses         bool
+	userCoreProfile       scim.BulkUserCoreProfile
 }
 
 // WithTypedValidation returns a copy that retains exact pre-write 400 results
@@ -230,18 +230,33 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	}
 	planning := resourcePlanning
 	planner := bulkPlannerResourceSchemas
-	if s.userAddresses {
+	var addressesPlanning *bulkPlanning
+	if s.userCoreProfile == scim.BulkUserAddressesV1 || s.userCoreProfile == scim.BulkUserEmploymentV1 {
 		planner = bulkPlannerUserAddresses
-		planning = &bulkPlanning{plan: resourcePlanning.plan, response: resourcePlanning.response}
+		addressesPlanning = &bulkPlanning{plan: resourcePlanning.plan, response: resourcePlanning.response}
 		plan, err := scim.ParseBulkWithSchemas(request.Body, scim.BulkSchemaConfig{UserExtensions: c.Extensions, UserCoreProfile: scim.BulkUserAddressesV1}, s.request, c.Limits)
 		if err == nil {
 			var response scim.BulkResponsePlan
 			response, err = scim.PreflightBulkResponse(plan, c.BaseURL, s.response)
 			if err == nil {
-				planning.plan, planning.response = plan, response
+				addressesPlanning.plan, addressesPlanning.response = plan, response
 			}
 		}
-		planning.denial = err
+		addressesPlanning.denial = err
+		planning = addressesPlanning
+		if s.userCoreProfile == scim.BulkUserEmploymentV1 {
+			planner = bulkPlannerUserEmployment
+			planning = &bulkPlanning{plan: addressesPlanning.plan, response: addressesPlanning.response}
+			plan, err := scim.ParseBulkWithSchemas(request.Body, scim.BulkSchemaConfig{UserExtensions: c.Extensions, UserCoreProfile: scim.BulkUserEmploymentV1}, s.request, c.Limits)
+			if err == nil {
+				var response scim.BulkResponsePlan
+				response, err = scim.PreflightBulkResponse(plan, c.BaseURL, s.response)
+				if err == nil {
+					planning.plan, planning.response = plan, response
+				}
+			}
+			planning.denial = err
+		}
 	}
 	plan, response := planning.plan, planning.response
 	children := plan.Operations()
@@ -295,7 +310,7 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	}
 	p := &nativePhase{service: s.native, admission: *i, bulk: &bulkAdmissionPhase{
 		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: profile,
-		planning: planning, legacyPlanning: legacy, resourcePlanning: resourcePlanning, planner: planner,
+		planning: planning, legacyPlanning: legacy, resourcePlanning: resourcePlanning, addressesPlanning: addressesPlanning, planner: planner,
 		managedUserDelete:     managedUserDelete,
 		managedUserReplace:    managedUserReplace,
 		managedUserPatch:      managedUserPatch,

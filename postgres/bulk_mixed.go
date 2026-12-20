@@ -45,7 +45,7 @@ func (s *BulkService) WithUserAddresses() *BulkService {
 		return nil
 	}
 	graph := *s.graph
-	graph.userAddresses = true
+	graph.userCoreProfile = scim.BulkUserAddressesV1
 	return &BulkService{graph: &graph}
 }
 

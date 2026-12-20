@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select fixed title/userType and address-aware Bulk with
+  `BulkService.WithUserEmployment()`. Fresh requests retain Schema5 in the
+  existing preparation owner; original Schema1/2/3/4 execution and results stay
+  unchanged. Unselected readers fail closed without a new storage migration.
+
 - Add `BulkService.WithUserAddresses()` for fresh address-aware Bulk using
   authenticated Schema4 preparation in the existing request-key owner. Retain
   exact Schema1/2/3 plans, execution, bounds and results; unselected readers

@@ -17,16 +17,20 @@ returned resource ID and ETag for a conditional PATCH. For example:
 uses ordinary stable sorting; `attributes: "title"` omits `userType`. A complete
 replacement removes omitted descriptors. Custom `userType` strings are allowed.
 
-Current Bulk profiles intentionally retain their old core paths. They do not
-accept these fields or change retained preparation/replay meanings. This
-ordinary profile adds no Bulk selector or additional native attribute mapping.
+Default and address-only Bulk profiles intentionally retain their old core
+paths. They do not accept these fields or change retained preparation/replay
+meanings. This ordinary profile adds no additional native attribute mapping.
 
 A User already storing `title` or `userType` is outside those frozen Bulk
 profiles, not merely a User whose current request writes the new fields.
 Subsequent Bulk PUT, PATCH or DELETE may therefore fail closed even when the
 request contains only previously supported fields: the stored projection must
-also validate against the selected Bulk schema. A combined employment-aware
-Bulk profile remains required separate later work and is not implemented here.
+also validate against the selected Bulk schema. Select
+`BulkService.WithUserEmployment()` explicitly for fresh employment-aware Bulk.
+Its fixed address-and-employment core uses sealed Schema5; retained older
+requests keep their original interpretation, and unselected readers reject
+Schema5. Upgrade readers before enabling it. This adds no schema migration or
+managed Bulk variant.
 
 The integration-tagged `TestNativeUserEmploymentConsumer` exercises real
 PostgreSQL create/get/PATCH/retry/list/replace/delete and malformed-type and

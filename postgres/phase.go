@@ -285,7 +285,7 @@ func (p *nativePhase) auditAction() string {
 		switch p.bulk.preparationSchema {
 		case bulkPreparationLegacy:
 			return p.operation().OperationID
-		case bulkPreparationAuditAdmit, bulkPreparationResourceSchemas, bulkPreparationUserAddresses:
+		case bulkPreparationAuditAdmit, bulkPreparationResourceSchemas, bulkPreparationUserAddresses, bulkPreparationUserEmployment:
 			return "identity.scim.bulk_admit"
 		default:
 			return ""
