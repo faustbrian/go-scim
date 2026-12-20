@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep schema descriptors immutable during concurrent User profile comparison.
+
 - Add ordinary User title/userType discovery, CRUD, PATCH and bounded queries
   as descriptive projection data. Retain every existing Bulk core profile.
 

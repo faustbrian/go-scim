@@ -721,7 +721,8 @@ func (s *protocolService) sameProjection(current Resource, next WritableResource
 			return false
 		}
 	}
-	attrs := append(s.profile.schema.Attributes, commonAttributes()...)
+	attrs := append([]Attribute(nil), s.profile.schema.Attributes...)
+	attrs = append(attrs, commonAttributes()...)
 	for _, a := range attrs {
 		old, new := current.Attributes[a.Name], next.Attributes[a.Name]
 		if !present(old) && !present(new) {
