@@ -142,7 +142,7 @@ func (s *GroupBulkService) commitBulkGraph(ctx context.Context, prepared prepare
 	p := prepared.phase
 	canonical := prepared.plan.CanonicalRequest()
 	defer clear(canonical)
-	if err := p.loadBulkOriginal(ctx, canonical, key, bulkAdmitCustody); err != nil {
+	if err := prepared.loadOriginal(ctx, canonical, key, bulkAdmitCustody); err != nil {
 		return err
 	}
 	receipt, err := p.execute(ctx)
@@ -159,9 +159,28 @@ func (s *GroupBulkService) commitBulkGraph(ctx context.Context, prepared prepare
 }
 
 type preparedBulkGraph struct {
-	phase    *nativePhase
+	phase *nativePhase
+	*bulkPlanning
+}
+
+type bulkPlanning struct {
 	plan     scim.BulkPlan
 	response scim.BulkResponsePlan
+	denial   error
+}
+
+func (g preparedBulkGraph) loadOriginal(ctx context.Context, canonical []byte, key *identity.IdempotencyKey, access bulkCustodyAccess) error {
+	denial := g.denial
+	if denial != nil {
+		// Only an existing authenticated legacy preparation may recover when
+		// today's selected planner rejects. Never allocate or attach an alias.
+		access = bulkReadCustody
+	}
+	err := g.phase.loadBulkOriginal(ctx, canonical, key, access)
+	if denial != nil && errors.Is(err, scim.ErrBulkIncomplete) {
+		return denial
+	}
+	return err
 }
 
 func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdmissionRequest, ordinal *int, admit scim.ProtocolAdmission) (preparedBulkGraph, error) {
@@ -187,14 +206,28 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 			return preparedBulkGraph{}, denial
 		}
 	}
-	plan, err := scim.ParseBulk(request.Body, nil, s.request, c.Limits)
+	legacyPlan, err := scim.ParseBulk(request.Body, nil, s.request, c.Limits)
 	if err != nil {
 		return preparedBulkGraph{}, err
 	}
-	response, err := scim.PreflightBulkResponse(plan, c.BaseURL, s.response)
+	legacyResponse, err := scim.PreflightBulkResponse(legacyPlan, c.BaseURL, s.response)
 	if err != nil {
 		return preparedBulkGraph{}, err
 	}
+	legacy := &bulkPlanning{plan: legacyPlan, response: legacyResponse}
+	planning := &bulkPlanning{plan: legacyPlan, response: legacyResponse}
+	if len(c.Extensions) != 0 {
+		plan, err := scim.ParseBulkWithSchemas(request.Body, scim.BulkSchemaConfig{UserExtensions: c.Extensions}, s.request, c.Limits)
+		if err == nil {
+			var response scim.BulkResponsePlan
+			response, err = scim.PreflightBulkResponse(plan, c.BaseURL, s.response)
+			if err == nil {
+				planning.plan, planning.response = plan, response
+			}
+		}
+		planning.denial = err
+	}
+	plan, response := planning.plan, planning.response
 	children := plan.Operations()
 	components := plan.Components()
 	if ordinal != nil && (*ordinal < 0 || *ordinal >= len(children)) {
@@ -246,12 +279,13 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 	}
 	p := &nativePhase{service: s.native, admission: *i, bulk: &bulkAdmissionPhase{
 		children: children, components: components, cutoff: plan.FailOnErrors(), maximum: response.MaximumBytes(), profile: profile,
+		planning: planning, legacyPlanning: legacy, planner: bulkPlannerResourceSchemas,
 		managedUserDelete:     managedUserDelete,
 		managedUserReplace:    managedUserReplace,
 		managedUserPatch:      managedUserPatch,
 		retainTypedValidation: s.retainTypedValidation,
 	}}
-	return preparedBulkGraph{phase: p, plan: plan, response: response}, nil
+	return preparedBulkGraph{phase: p, bulkPlanning: planning}, nil
 }
 
 func bulkProtocolError(err error) error {

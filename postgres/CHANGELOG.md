@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preserve the configured User extension descriptors during native Bulk PATCH
+  preflight and reference resolution, including explicitly selected managed
+  PATCH. Group and unconfigured extension paths remain denied; original
+  connection, child result, retry and failOnErrors custody remain unchanged.
+  Existing authenticated preparations retain their exact legacy planner,
+  error-only response bound and typed denial instead of gaining new effects.
+
 - Select explicit User extension schemas in native configuration. Keep their
   immutable descriptors with the original connection profile and preserve
   extension data through native provisioning, discovery, queries and PATCH

@@ -21,6 +21,9 @@ type bulkAdmissionPhase struct {
 	intent                       [32]byte
 	allocation                   []bulkAllocation
 	preparationSchema            uint8
+	planner                      uint8
+	planning                     *bulkPlanning
+	legacyPlanning               *bulkPlanning
 	managedUserDelete            bool
 	managedUserReplace           bool
 	managedUserPatch             bool
@@ -50,13 +53,16 @@ type bulkPreparedInput struct {
 }
 
 const (
-	bulkPreparationPlaintextLimit       = 110 * 1024
-	bulkPreparationLegacy         uint8 = 1
-	bulkPreparationAuditAdmit     uint8 = 2
+	bulkPreparationPlaintextLimit        = 110 * 1024
+	bulkPreparationLegacy          uint8 = 1
+	bulkPreparationAuditAdmit      uint8 = 2
+	bulkPreparationResourceSchemas uint8 = 3
+	bulkPlannerLegacy              uint8 = 0
+	bulkPlannerResourceSchemas     uint8 = 1
 )
 
 func (p *nativePhase) prepareBulkRequest(ctx context.Context, b kernel.RequestKeyPreparationBinding) ([]byte, error) {
-	return p.prepareBulkRequestVersion(ctx, b, bulkPreparationAuditAdmit)
+	return p.prepareBulkRequestVersion(ctx, b, bulkPreparationResourceSchemas)
 }
 
 func (p *nativePhase) prepareBulkRequestVersion(ctx context.Context, b kernel.RequestKeyPreparationBinding, schema uint8) ([]byte, error) {
@@ -125,7 +131,8 @@ func (p *nativePhase) restoreBulkRequest(ctx context.Context, b kernel.RequestKe
 	}
 	defer clear(plain)
 	var input bulkPreparedInput
-	if len(plain) > bulkPreparationPlaintextLimit || json.Unmarshal(plain, &input) != nil || !p.bulk.validAllocation(input, b.Admission.CommandID) {
+	if len(plain) > bulkPreparationPlaintextLimit || json.Unmarshal(plain, &input) != nil ||
+		!p.bulk.restorePlanning(input.Schema) || !p.bulk.validAllocation(input, b.Admission.CommandID) {
 		return identity.UnavailableError{}
 	}
 	if _, err := p.service.restoreAdmission(input.Admission, input.At); err != nil {
@@ -145,8 +152,34 @@ func (p *nativePhase) restoreBulkRequest(ctx context.Context, b kernel.RequestKe
 	return err
 }
 
+// Old sealed preparations did not select a planner. Their exact nil-descriptor
+// graph and error-only bound remain authoritative, even if today's descriptors
+// would make a formerly invalid child executable. Maximum is not a version tag.
+func (p *bulkAdmissionPhase) restorePlanning(schema uint8) bool {
+	var planner uint8
+	switch schema {
+	case bulkPreparationLegacy, bulkPreparationAuditAdmit:
+		planner = bulkPlannerLegacy
+	case bulkPreparationResourceSchemas:
+		planner = bulkPlannerResourceSchemas
+	default:
+		return false
+	}
+	if planner == p.planner {
+		return p.planning == nil || p.planning.denial == nil
+	}
+	if planner != bulkPlannerLegacy || p.planning == nil || p.legacyPlanning == nil {
+		return false
+	}
+	*p.planning = *p.legacyPlanning
+	p.planner = planner
+	p.children, p.components = p.planning.plan.Operations(), p.planning.plan.Components()
+	p.cutoff, p.maximum = p.planning.plan.FailOnErrors(), p.planning.response.MaximumBytes()
+	return true
+}
+
 func (p *bulkAdmissionPhase) validAllocation(input bulkPreparedInput, command identity.CommandID) bool {
-	if (input.Schema != bulkPreparationLegacy && input.Schema != bulkPreparationAuditAdmit) ||
+	if (input.Schema != bulkPreparationLegacy && input.Schema != bulkPreparationAuditAdmit && input.Schema != bulkPreparationResourceSchemas) ||
 		input.Parent != command || input.Profile != p.profile || input.Maximum != p.maximum ||
 		len(input.Allocations) != len(p.children) || input.At.IsZero() || input.At.Year() < 1 || input.At.Year() > 9999 || !input.At.Equal(input.At.Truncate(time.Microsecond)) {
 		return false

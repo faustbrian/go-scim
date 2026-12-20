@@ -87,7 +87,7 @@ func TestNativeBulkAdmissionUpgradeRetainsV1ParentCustody(t *testing.T) {
 func TestNativeBulkAdmissionRejectsAuthenticatedUnknownPreparation(t *testing.T) {
 	f, service := bulkAdmissionFixture(t, scim.DefaultBulkResponsePolicy())
 	request := BulkAdmissionRequest{Credential: f.bearer, Body: []byte(cyclicGroupBulkFixture)}
-	_, binding, _, _ := retainBulkUpgradePreparation(t, f, service, request, 3)
+	_, binding, _, _ := retainBulkUpgradePreparation(t, f, service, request, 4)
 	parent := binding.Admission.CommandID
 	commitment, preparation := readLegacyBulkPreparation(t, f, parent)
 

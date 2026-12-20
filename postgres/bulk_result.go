@@ -36,8 +36,7 @@ func (s *GroupBulkService) ReadResult(ctx context.Context, request BulkAdmission
 	}
 	canonical := prepared.plan.CanonicalRequest()
 	defer clear(canonical)
-	p := prepared.phase
-	if err := p.loadBulkOriginal(ctx, canonical, request.IdempotencyKey, bulkReadCustody); err != nil {
+	if err := prepared.loadOriginal(ctx, canonical, request.IdempotencyKey, bulkReadCustody); err != nil {
 		return nil, err
 	}
 	return s.readAdmittedBulkResult(ctx, prepared)
