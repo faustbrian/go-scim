@@ -69,6 +69,16 @@ type BulkComponent struct {
 	Cyclic     bool
 }
 
+// BulkSchemaConfig selects immutable extension descriptors independently for
+// User and Group planning and reference resolution. Nil/empty means core-only
+// for that resource. Parsing validates and deeply copies both selections;
+// identical shared schema IDs must have identical effective descriptors.
+// Descriptors do not select runtime protocols or grant mutation authority.
+type BulkSchemaConfig struct {
+	UserExtensions  []Schema
+	GroupExtensions []Schema
+}
+
 // BulkPlan is immutable, detached pure parsing/planning output. Its zero value
 // is not admitted input. It allocates no resource/command IDs, persists nothing,
 // checks no authority and does not enable Bulk on any service. Native admission
@@ -80,7 +90,7 @@ type BulkPlan struct {
 	operations    []BulkOperation
 	components    []BulkComponent
 	canonical     []byte
-	extensions    []Schema
+	schemas       BulkSchemaConfig
 	limits        Limits
 }
 
@@ -128,8 +138,22 @@ func (p BulkPlan) CanonicalRequest() []byte { return slices.Clone(p.canonical) }
 // containing "bulkId:" are never dependencies. This is not durable admission:
 // resource/PATCH validation and conservative terminal-response preflight remain
 // mandatory at the future native owner before it persists or executes children.
+// For compatibility, extensions applies to both resource types. Use
+// ParseBulkWithSchemas when the selected protocols have distinct descriptors.
 func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limits) (BulkPlan, error) {
-	if !limits.valid() || !policy.valid() || !validGroupExtensions(extensions, limits) {
+	return ParseBulkWithSchemas(body, BulkSchemaConfig{UserExtensions: extensions, GroupExtensions: extensions}, policy, limits)
+}
+
+// ParseBulkWithSchemas preserves ParseBulk's bounded pure planning contract,
+// selecting extension paths and reference slots only for their owning resource.
+// The zero schema configuration selects core-only Users and Groups. A configured
+// User descriptor cannot make a Group path valid, or vice versa. ResolveOperation
+// retains the same detached descriptor selections, not later caller changes.
+func ParseBulkWithSchemas(body []byte, schemas BulkSchemaConfig, policy BulkPolicy, limits Limits) (BulkPlan, error) {
+	if !limits.valid() || !policy.valid() || !validGroupExtensions(schemas.UserExtensions, limits) || !validGroupExtensions(schemas.GroupExtensions, limits) {
+		return BulkPlan{}, failure(400, "invalidValue")
+	}
+	if err := validateSharedSchemas([]discoveryProfile{{resource: userProfile(), extensions: schemas.UserExtensions}, {resource: groupProfile(), extensions: schemas.GroupExtensions}}); err != nil {
 		return BulkPlan{}, failure(400, "invalidValue")
 	}
 	if len(body) > limits.BodyBytes {
@@ -145,7 +169,7 @@ func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limit
 	if !exactEnvelope(doc, bulkRequestSchema) || len(children) == 0 {
 		return BulkPlan{}, failure(400, "invalidValue")
 	}
-	plan := BulkPlan{bulkIDPresent: make([]bool, len(children)), operations: make([]BulkOperation, 0, len(children)), extensions: cloneSchemas(extensions), limits: limits}
+	plan := BulkPlan{bulkIDPresent: make([]bool, len(children)), operations: make([]BulkOperation, 0, len(children)), schemas: BulkSchemaConfig{UserExtensions: cloneSchemas(schemas.UserExtensions), GroupExtensions: cloneSchemas(schemas.GroupExtensions)}, limits: limits}
 	if raw, supplied := lookup(doc, "failOnErrors"); supplied {
 		number, ok := raw.(json.Number)
 		if !ok {
@@ -193,7 +217,7 @@ func ParseBulk(body []byte, extensions []Schema, policy BulkPolicy, limits Limit
 	if len(plan.canonical) > policy.MaxPayloadBytes {
 		return BulkPlan{}, failure(413, "")
 	}
-	if err := plan.resolveBulkReferences(extensions, limits); err != nil {
+	if err := plan.resolveBulkReferences(limits); err != nil {
 		return BulkPlan{}, err
 	}
 	plan.components = planBulkComponents(plan.operations)
@@ -367,7 +391,18 @@ type bulkReference struct {
 	form    bulkReferenceForm
 }
 
-func (p *BulkPlan) resolveBulkReferences(extensions []Schema, limits Limits) error {
+func (p BulkPlan) extensionsFor(resourceType string) []Schema {
+	switch resourceType {
+	case "User":
+		return p.schemas.UserExtensions
+	case "Group":
+		return p.schemas.GroupExtensions
+	default:
+		return nil
+	}
+}
+
+func (p *BulkPlan) resolveBulkReferences(limits Limits) error {
 	ids := map[string]int{}
 	for i, op := range p.operations {
 		if op.BulkID == "" {
@@ -389,7 +424,7 @@ func (p *BulkPlan) resolveBulkReferences(extensions []Schema, limits Limits) err
 			if err != nil {
 				return err
 			}
-			bodyRefs, err := bulkBodyReferences(doc, op, extensions, limits)
+			bodyRefs, err := bulkBodyReferences(doc, op, p.extensionsFor(op.Target.ResourceType), limits)
 			if err != nil {
 				return err
 			}

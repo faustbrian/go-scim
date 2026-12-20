@@ -1,5 +1,11 @@
 # go-scim
 
+`ParseBulkWithSchemas(body, BulkSchemaConfig{UserExtensions: users,
+GroupExtensions: groups}, policy, limits)` keeps extension paths and declared
+reference slots resource-specific through planning and `ResolveOperation`.
+It copies validated descriptors and performs no authorization or execution.
+The original `ParseBulk` keeps its shared-descriptor behavior for compatibility.
+
 Storage-neutral, HTTP-independent SCIM 2.0 **Users and Groups protocol profiles**, targeting
 Go 1.27. This is an unreleased implementation, not a turnkey provisioning backend,
 verified release, or completion of the wider SCIM unit. The optional

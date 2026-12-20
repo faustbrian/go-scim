@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `ParseBulkWithSchemas` for resource-specific User and Group extension
+  planning and reference resolution. Preserve `ParseBulk`'s legacy shared
+  descriptor selection and reject cross-resource or conflicting descriptors.
+
 - Support core User phoneNumbers discovery, CRUD, value-path PATCH, bounded
   filtering/sorting/pagination and projection without creating verified phone
   identifiers or login authority.
