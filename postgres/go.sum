@@ -217,6 +217,8 @@ github.com/faustbrian/go-scim v0.0.0-20261220053502-3d89f9c01587 h1:k+k7YiksNw6O
 github.com/faustbrian/go-scim v0.0.0-20261220053502-3d89f9c01587/go.mod h1:ChL4Q7knl3U3xSBVnjNYSi2DMj3wx+2oeVRuonO+J40=
 github.com/faustbrian/go-scim v0.0.0-20261220072846-e559e714fe2b h1:68iopZrydcYq9I6uHEvSL5CnerfpXdE+iF6NaOBgRpk=
 github.com/faustbrian/go-scim v0.0.0-20261220072846-e559e714fe2b/go.mod h1:ChL4Q7knl3U3xSBVnjNYSi2DMj3wx+2oeVRuonO+J40=
+github.com/faustbrian/go-scim v0.0.0-20261220075847-5c4636555d1f h1:8AehBI5mFtiaSVQHJ9R0iQ03sa5zhjrFpp8pHp+ore8=
+github.com/faustbrian/go-scim v0.0.0-20261220075847-5c4636555d1f/go.mod h1:ChL4Q7knl3U3xSBVnjNYSi2DMj3wx+2oeVRuonO+J40=
 github.com/faustbrian/go-scim/organization v0.0.0-20261130021429-970ad07e586b h1:Nq3y2WLVScjGBoHdCTRrUNmpbn7MtaOyxTfZBBIwf+Y=
 github.com/faustbrian/go-scim/organization v0.0.0-20261130021429-970ad07e586b/go.mod h1:EPvdGlNzPsqsk/QTYfowu4Gy9jzXylsElZGqj9XlaSE=
 github.com/faustbrian/go-secret-envelope/v2 v2.0.2 h1:oYeRj9oZGjl2fmsXb1gSXNBwAo3n7ys+hNLQUsdq8i4=

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep native Bulk User children on the original core schema when ordinary
+  User addresses are selected. Preserve original Schema-1/2/3 planning, bounds
+  and typed results; new address Bulk data remains explicitly unselected.
+
 - Preserve the configured User extension descriptors during native Bulk PATCH
   preflight and reference resolution, including explicitly selected managed
   PATCH. Group and unconfigured extension paths remain denied; original

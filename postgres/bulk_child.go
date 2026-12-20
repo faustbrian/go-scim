@@ -249,7 +249,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 	ctx = context.WithValue(ctx, invocationKey{}, &i)
 	execute := s.groups.Execute
 	if !groupOperation(operation) {
-		execute = s.native.protocol.Execute
+		execute = s.native.protocol.ExecuteBulkChild
 	}
 	response, err := execute(ctx, scim.Request{Operation: operation, ResourceID: target, IfMatch: phase.ifMatch, Credential: request.Credential, Body: resolved.Data, ContentType: "application/scim+json"})
 	if err != nil {
