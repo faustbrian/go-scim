@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select atomic User-containing create-only Bulk components through
+  `BulkService.WithUserCreateCycles()`. Configured reference-valued User
+  extensions and mutually referencing Groups retain original command
+  and rollback semantics; unselected profiles continue to reject them.
+
 - Adapt the root `ConnectionService` to the existing native connection owners
   with request-bound administrator authentication and separately selected
   cookie reconciliation. Preserve original command, retry and reveal-once

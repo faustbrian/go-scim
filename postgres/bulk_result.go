@@ -170,7 +170,7 @@ func (p *nativePhase) readBulkCheckpoints(ctx context.Context) ([]scim.BulkChild
 			return nil, identity.UnavailableError{}
 		}
 		op, target, plannerDenial := p.bulk.selectChild(index, targets)
-		if original.Cyclic && op != scim.GroupCreate {
+		if original.Cyclic && !nativeCreate(op) {
 			op, target, plannerDenial = "", "", 0
 		}
 		child := p.bulk.children[index]

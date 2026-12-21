@@ -173,7 +173,7 @@ func (s *GroupBulkService) executeAdmittedBulkChild(ctx context.Context, request
 		if child.Error != nil && phase.plannerDenial == 0 {
 			return result, child.Error
 		}
-		if operation == "" || selected.Cyclic && operation != scim.GroupCreate {
+		if operation == "" || selected.Cyclic && !nativeCreate(operation) {
 			return result, scim.NewError(501, "")
 		}
 	}
@@ -694,7 +694,7 @@ func (p *bulkChildExecution) failureResult(code int) (scim.BulkChildResult, bool
 		}
 		return scim.BulkChildResult{}, false
 	}
-	if code == 424 && (p.row.Cyclic && p.original.Operation == scim.GroupCreate ||
+	if code == 424 && (p.row.Cyclic && nativeCreate(p.original.Operation) ||
 		!p.row.Cyclic && len(p.row.Dependencies) > 0 && (nativeMutation(p.original.Operation) || p.original.Operation == scim.GroupCreate)) {
 		return scim.BulkChildResult{Status: scim.BulkChildFailed, Code: code}, true
 	}
@@ -781,6 +781,13 @@ func (p *nativePhase) finishBulkMutation(ctx context.Context, w kernel.Work, rec
 }
 
 func (p *nativePhase) startAcyclicBulkChild(ctx context.Context, w kernel.Work) error {
+	if p.bulkChild.cycle != nil {
+		count, err := w.Exec(ctx, bulkCycleChildStart, append(p.bulkChild.args(), p.bulkChild.row.ComponentID)...)
+		if err != nil || count != 1 {
+			return identity.UnavailableError{}
+		}
+		return nil
+	}
 	count, err := w.Exec(ctx, bulkChildStart, p.bulkChild.args()...)
 	if err != nil || count != 1 {
 		return identity.UnavailableError{}

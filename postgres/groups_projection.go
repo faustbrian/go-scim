@@ -78,7 +78,8 @@ func (p *nativePhase) checkGroupMembers(ctx context.Context, w kernel.Work, defe
 		}
 		if deferred != nil {
 			_, sameCycle := deferred[id]
-			if (kind == "Group" && sameCycle) == deferredOnly {
+			_, userCycle := p.bulkChild.cycle.deferredUserIDs[id]
+			if (kind == "Group" && sameCycle || kind == "User" && userCycle) == deferredOnly {
 				membersToCheck = append(membersToCheck, item)
 			}
 		}

@@ -183,6 +183,10 @@ func (p *nativePhase) initialize(ctx context.Context, canonical []byte) error {
 	if p.bulkChild != nil {
 		fields = append(fields, identity.FeatureField{Name: "scim.bulk.child", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: p.bulkChild.row.Fingerprint}})
 	}
+	// A cycle document rejected before Prepare has no normalized resource to
+	// map. Keep its original create command; ApplyFeature proves the external
+	// failure and rejects the whole SCC before any resource effect.
+	rejectedCycleDocument := p.failedCycleDependency() != nil && p.resource.ID == ""
 	if nativeMutation(p.intent.Operation) {
 		if withdrawal := p.original.ManagedWithdrawal; withdrawal != nil {
 			fields = append(fields, withdrawal.field())
@@ -209,7 +213,7 @@ func (p *nativePhase) initialize(ctx context.Context, canonical []byte) error {
 			}
 			fields = append(fields, updateFields...)
 		}
-	} else if p.denialOnly == 0 && !p.bootstrap && !p.group() && p.intent.Operation != bulkInvalidChild {
+	} else if p.denialOnly == 0 && !p.bootstrap && !p.group() && p.intent.Operation != bulkInvalidChild && !rejectedCycleDocument {
 		creationBinding := b
 		creationBinding.OperationID = "identity.user.create"
 		creationBinding.SchemaID = c.FieldSchema.ID
@@ -338,6 +342,13 @@ func (p *nativePhase) ApplyFeature(ctx context.Context, w kernel.Work, command i
 		}
 		return identity.FeatureReceipt{}, w.DenyFeature(ctx, p, command, p.denialOnly)
 	}
+	if cycle := p.failedCycleDependency(); cycle != nil {
+		if err := requireFailedBulkCycleDependency(ctx, w, cycle); err != nil {
+			return identity.FeatureReceipt{}, err
+		}
+		// The component owner rolls back before retaining every original 424.
+		return identity.FeatureReceipt{}, w.DenyFeature(ctx, p, command, kernel.FeatureFailureConflict)
+	}
 	if p.bootstrap {
 		args := append(scopeArgs(c.Scope), c.Credential.id, c.Credential.expected[:], p.service.profile[:], strconv.FormatUint(c.ConnectionVersion, 10), c.CredentialExpiresAt, strconv.FormatUint(p.original.Admission.AuthorizationEpoch, 10), strconv.FormatUint(p.original.Admission.OrganizationCredentialVersion, 10), string(p.original.Command), p.effect[:])
 		count, err := w.Exec(ctx, `INSERT INTO scim.connections(tenant_id,organization_id,provider_id,connection_id,credential_id,credential_digest,configuration_digest,version,state,expires_at,authority_version,organization_credential_version,command_id,effect_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,'active',$9,$10::numeric,$11::numeric,$12,$13) ON CONFLICT DO NOTHING`, args...)
@@ -349,14 +360,6 @@ func (p *nativePhase) ApplyFeature(ctx context.Context, w kernel.Work, command i
 		}
 	} else if p.group() {
 		if p.bulkChild != nil {
-			if cycle := p.failedCycleDependency(); cycle != nil {
-				if err := requireFailedBulkCycleDependency(ctx, w, cycle); err != nil {
-					return identity.FeatureReceipt{}, err
-				}
-				// This exact registered member now has a proved dependency
-				// failure. The component owner rolls back before all 424s.
-				return identity.FeatureReceipt{}, w.DenyFeature(ctx, p, command, kernel.FeatureFailureConflict)
-			}
 			if p.hasStaleBulkPrecondition() {
 				return identity.FeatureReceipt{}, w.DenyFeature(ctx, p, command, kernel.FeatureFailurePrecondition)
 			}

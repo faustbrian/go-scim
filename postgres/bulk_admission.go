@@ -24,6 +24,7 @@ type GroupBulkService struct {
 	response              scim.BulkResponsePolicy
 	profile               [32]byte
 	allowUsers            bool
+	allowUserCreateCycles bool
 	managedUserCreate     bool
 	managedUserDelete     bool
 	managedUserReplace    bool
@@ -287,7 +288,7 @@ func (s *GroupBulkService) prepareBulkGraph(ctx context.Context, request BulkAdm
 			continue
 		}
 		for _, index := range component.Operations {
-			if children[index].Target.ResourceType == "User" {
+			if children[index].Target.ResourceType == "User" && (!s.allowUserCreateCycles || !bulkCreatesResource(children[index])) {
 				return preparedBulkGraph{}, scim.NewError(501, "")
 			}
 		}

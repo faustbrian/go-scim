@@ -33,7 +33,8 @@ func (s *GroupBulkService) prepareGroupCycleChild(ctx context.Context, request B
 		return nil, identity.ForbiddenError{}
 	}
 	declared := parent.bulk.children[ordinal]
-	if declared.Error != nil || !bulkCreatesGroup(declared) || resolved.Error != nil ||
+	operation, _ := selectDeclaredBulkChild(declared, nil)
+	if declared.Error != nil || !bulkCreatesResource(declared) || resolved.Error != nil ||
 		resolved.Index != ordinal || resolved.Method != "POST" || resolved.Target != declared.Target ||
 		resolved.Path != declared.Path || resolved.BulkID != declared.BulkID || resolved.Version != "" ||
 		!slices.Equal(resolved.Dependencies, declared.Dependencies) || child.ifMatch != "" {
@@ -51,7 +52,7 @@ func (s *GroupBulkService) prepareGroupCycleChild(ctx context.Context, request B
 		actual.Command != string(allocation.Command) || actual.Resource != allocation.Resource ||
 		!bytes.Equal(actual.BulkID, []byte(declared.BulkID)) || !bytes.Equal(actual.Fingerprint, bulkChildFingerprint(parent.bulk.intent, ordinal)) ||
 		child.parent != parent.original.Command || child.original.Command != allocation.Command || child.original.ID != allocation.Resource ||
-		child.original.Operation != scim.GroupCreate || child.original.Version != bulkChildVersion(actual.Command) ||
+		child.original.Operation != operation || !nativeCreate(operation) || child.original.Version != bulkChildVersion(actual.Command) ||
 		!child.original.At.Equal(parent.original.At) || child.original.Admission != parent.original.Admission ||
 		parent.admission.connection.Scope != s.native.config().Scope {
 		return nil, identity.ForbiddenError{}
@@ -68,7 +69,11 @@ func (s *GroupBulkService) prepareGroupCycleChild(ctx context.Context, request B
 	capture := &groupCyclePreparation{service: s.native, invocation: &i, child: child, scope: i.connection.Scope}
 	ctx = context.WithValue(ctx, invocationKey{}, &i)
 	ctx = context.WithValue(ctx, groupCyclePreparationKey{}, capture)
-	response, err := s.groups.Execute(ctx, scim.Request{Operation: scim.GroupCreate, Credential: request.Credential, Body: resolved.Data, ContentType: "application/scim+json"})
+	execute := s.groups.Execute
+	if child.original.Operation == scim.UserCreate {
+		execute = s.native.protocol.ExecuteBulkChild
+	}
+	response, err := execute(ctx, scim.Request{Operation: child.original.Operation, Credential: request.Credential, Body: resolved.Data, ContentType: "application/scim+json"})
 	var protocol *scim.Error
 	if capture.phase == nil {
 		if ctx.Err() == nil && i.phase == nil && child.cycle != nil && child.cycle.externalFailure != nil &&
@@ -96,11 +101,15 @@ func (s *GroupBulkService) prepareGroupCycleChild(ctx context.Context, request B
 func (s *GroupBulkService) prepareRejectedCycleDependency(ctx context.Context, i *invocation, child *bulkChildExecution) (*nativePhase, error) {
 	// Early protocol validation can run before authorization. Keep that
 	// check and the in-Work dependency proof for this no-effect command.
-	if err := s.native.decide(ctx, string(scim.GroupCreate), "", "identity.scim.group"); err != nil {
+	operation := child.original.Operation
+	if !nativeCreate(operation) {
+		return nil, identity.ForbiddenError{}
+	}
+	if err := s.native.decide(ctx, string(operation), "", bulkChildAuthorizationType(operation)); err != nil {
 		return nil, err
 	}
 	p := &nativePhase{service: s.native, admission: *i, bulkChild: child, original: child.original,
-		intent: scim.WriteIntent{Operation: scim.GroupCreate, CommandID: child.original.Command,
+		intent: scim.WriteIntent{Operation: operation, CommandID: child.original.Command,
 			Scope: i.connection.Scope, Connection: i.connection}}
 	var err error
 	p.coordinator, p.registry, err = s.native.coordinator(p)
@@ -115,11 +124,11 @@ func (s *GroupBulkService) prepareRejectedCycleDependency(ctx context.Context, i
 
 func (c *groupCyclePreparation) matches(service *Service, i *invocation, p *nativePhase) bool {
 	return c != nil && c.service == service && c.invocation == i && c.child != nil &&
-		c.child.row.Cyclic && c.child.original.Operation == scim.GroupCreate && c.child.ifMatch == "" &&
+		c.child.row.Cyclic && nativeCreate(c.child.original.Operation) && c.child.ifMatch == "" &&
 		i != nil && i.bulkChild == c.child && i.phase == p && i.connection.Scope == c.scope &&
 		p != nil && p.service == service && p.bulk == nil && !p.bootstrap && p.bulkChild == c.child &&
 		p.admission.bulkChild == c.child && p.admission.connection == i.connection &&
-		p.intent.Operation == scim.GroupCreate && p.intent.Scope == c.scope && p.intent.Connection == i.connection &&
+		p.intent.Operation == c.child.original.Operation && p.intent.Scope == c.scope && p.intent.Connection == i.connection &&
 		p.intent.CommandID == c.child.original.Command && p.intent.ResourceID == "" && p.intent.IfMatch == "" && p.intent.IdempotencyKey == "" &&
 		p.original == c.child.original && p.command != (identity.Command{})
 }
