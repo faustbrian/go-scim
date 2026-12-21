@@ -113,7 +113,7 @@ func (p *managedReconcileApplyPhase) ApplyFeature(ctx context.Context, w kernel.
 	if err != nil || binding != p.binding(p.input) || fingerprint == ([32]byte{}) || generation == 0 {
 		return identity.FeatureReceipt{}, identity.ForbiddenError{}
 	}
-	wire, _, err := managedReconcileApplyCandidate(p.input.Child)
+	wire, _, err := managedReconcileApplyInputCandidate(p.input)
 	if err != nil {
 		return identity.FeatureReceipt{}, err
 	}
@@ -140,7 +140,7 @@ func (p *managedReconcileApplyPhase) CheckFeatureCommit(ctx context.Context, w k
 	if err := p.requireOriginalSelection(ctx, w); err != nil {
 		return err
 	}
-	wire, _, err := managedReconcileApplyCandidate(p.input.Child)
+	wire, _, err := managedReconcileApplyInputCandidate(p.input)
 	if err != nil {
 		return err
 	}
@@ -196,6 +196,11 @@ func (p *managedReconcileApplyPhase) requireOriginalDisclosureAuthority(ctx cont
 	original := p.input.Authority
 	if current.Organization.Version == original.Organization.Version {
 		return nil
+	}
+	if p.input.Group != nil {
+		// The SSO team-source child does not advance this organization epoch.
+		// An unrelated owner change cannot be adopted by a Group retry.
+		return identity.ForbiddenError{}
 	}
 	carried, err := p.committedWithdrawalSuccessor(ctx)
 	if err != nil {

@@ -12,6 +12,10 @@ import (
 type managedReconcileApplyPreparation struct{ parent *managedReconcileApplyPhase }
 
 func (s *ManagedConnectionService) prepareOriginalWithdrawalCookie(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority) (managedReconcileApplyPreparation, error) {
+	return s.prepareOriginalReconcileApplyCookie(ctx, request, cookie, nil)
+}
+
+func (s *ManagedConnectionService) prepareOriginalReconcileApplyCookie(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy) (managedReconcileApplyPreparation, error) {
 	bad := func(err error) (managedReconcileApplyPreparation, error) {
 		return managedReconcileApplyPreparation{}, err
 	}
@@ -20,7 +24,7 @@ func (s *ManagedConnectionService) prepareOriginalWithdrawalCookie(ctx context.C
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, scope, intent, err := s.prepareManagedReconcileApplyCookieCall(ctx, request, cookie)
+	p, scope, intent, err := s.prepareManagedReconcileApplyCookieCallGroup(ctx, request, cookie, group)
 	if err != nil {
 		return bad(err)
 	}

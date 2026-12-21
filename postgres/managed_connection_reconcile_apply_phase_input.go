@@ -29,6 +29,7 @@ type managedReconcileApplyInput struct {
 	Mappings      []byte
 	At            time.Time
 	Authority     managedCreateAuthority
+	Group         *managedReconcileGroupApplyInput `json:",omitempty"`
 }
 
 func (*managedReconcileApplyPhase) Descriptor() kernel.ContributorDescriptor {
@@ -54,7 +55,7 @@ func (p *managedReconcileApplyPhase) inputContext(b kernel.RequestKeyPreparation
 		Policy                                                          uint64
 		KeyVersion                                                      uint32
 		Intent                                                          [32]byte
-	}{b.Namespace, b.Scope.Method, b.Scope.RouteID, string(b.Scope.TenantID), string(b.Scope.ActorID), string(b.Admission.CommandID), p.writer.config.Provisioning.ConfigurationID, b.PolicyVersion, b.Admission.FingerprintKeyVersion, b.IntentDigest})
+	}{b.Namespace, b.Scope.Method, b.Scope.RouteID, string(b.Scope.TenantID), string(b.Scope.ActorID), string(b.Admission.CommandID), p.configuration(), b.PolicyVersion, b.Admission.FingerprintKeyVersion, b.IntentDigest})
 	if err != nil {
 		return envelope.Context{}, identity.UnavailableError{}
 	}
@@ -68,7 +69,7 @@ func (p *managedReconcileApplyPhase) PrepareRequestKey(ctx context.Context, b ke
 	if err != nil {
 		return nil, err
 	}
-	x := managedReconcileApplyInput{CommandID: b.Admission.CommandID, Scope: scim.ConnectionScope{TenantID: p.admin.tenant, OrganizationID: p.view.Organization.ID, ProviderConnectionID: p.request.selector.ConnectionID}, Selector: p.request.selector, Configuration: p.writer.config.Provisioning.ConfigurationID, Limits: p.service.config.Limits}
+	x := managedReconcileApplyInput{CommandID: b.Admission.CommandID, Scope: scim.ConnectionScope{TenantID: p.admin.tenant, OrganizationID: p.view.Organization.ID, ProviderConnectionID: p.request.selector.ConnectionID}, Selector: p.request.selector, Configuration: p.configuration(), Limits: p.service.config.Limits}
 	var digest, profile, effect []byte
 	var policy, epoch, orgCredential string
 	err = p.service.pool.Raw().QueryRow(ctx, managedRotatePreparationSQL, string(x.Scope.TenantID), string(x.Scope.OrganizationID), string(x.Scope.ProviderConnectionID), strconv.FormatUint(x.Selector.ExpectedVersion, 10)).Scan(&x.Scope.ProviderID, &x.Mappings, &policy, &x.Previous.Credential, &digest, &profile, &x.Previous.Expiry, &epoch, &orgCredential, &x.Previous.CommandID, &effect)
@@ -96,7 +97,11 @@ func (p *managedReconcileApplyPhase) PrepareRequestKey(ctx context.Context, b ke
 	if !x.At.Before(x.Previous.Expiry) || x.Previous.ProvisioningEpoch != x.Authority.ProvisioningEpoch || x.Previous.OrganizationCredentialVersion != x.Authority.Organization.CredentialVersion {
 		return nil, identity.ForbiddenError{}
 	}
-	x.Child, err = p.selectOriginalWithdrawal(ctx, x, source)
+	if p.groupWithdrawal == nil {
+		x.Child, err = p.selectOriginalWithdrawal(ctx, x, source)
+	} else {
+		x.Group, err = p.selectOriginalGroupWithdrawal(ctx, x, source)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +160,7 @@ func (p *managedReconcileApplyPhase) openInput(ctx context.Context, b kernel.Req
 	}
 	canonical, err := json.Marshal(x)
 	defer clear(canonical)
-	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID || x.Scope.TenantID != p.admin.tenant || x.Scope.OrganizationID != p.view.Organization.ID || x.Scope.ProviderConnectionID != p.request.selector.ConnectionID || x.Selector != p.request.selector || x.Configuration != p.writer.config.Provisioning.ConfigurationID || x.Limits != p.service.config.Limits || x.At.IsZero() || !x.Authority.ValidUntil.After(x.At) || x.Previous.ProvisioningEpoch == 0 || x.Previous.OrganizationCredentialVersion == 0 || x.Previous.Digest == ([32]byte{}) || x.Previous.Profile == ([32]byte{}) || x.Previous.Effect == ([32]byte{}) || !managedBearerInputsValid(x.Scope, x.Previous.Credential, p.writer.config.CredentialKey) {
+	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID || x.Scope.TenantID != p.admin.tenant || x.Scope.OrganizationID != p.view.Organization.ID || x.Scope.ProviderConnectionID != p.request.selector.ConnectionID || x.Selector != p.request.selector || x.Configuration != p.configuration() || x.Limits != p.service.config.Limits || x.At.IsZero() || !x.Authority.ValidUntil.After(x.At) || x.Previous.ProvisioningEpoch == 0 || x.Previous.OrganizationCredentialVersion == 0 || x.Previous.Digest == ([32]byte{}) || x.Previous.Profile == ([32]byte{}) || x.Previous.Effect == ([32]byte{}) || !managedBearerInputsValid(x.Scope, x.Previous.Credential, p.writer.config.CredentialKey) {
 		return bad()
 	}
 	if _, err := identity.ParseCommandID(string(x.Previous.CommandID)); err != nil {

@@ -108,7 +108,10 @@ func (p *managedReconcilePhase) readGroupClassification(ctx context.Context, w k
 // original Work's connection writer fence. No pool read or renewed observation
 // can be substituted for that authenticated snapshot.
 func (p *managedReconcilePhase) readGroupSourceResource(ctx context.Context, w kernel.Work, id string, group bool) ([]byte, string, bool, bool, error) {
-	x := p.input.Scope
+	return readManagedReconcileGroupSourceResource(ctx, w, p.input.Scope, id, group)
+}
+
+func readManagedReconcileGroupSourceResource(ctx context.Context, w kernel.Work, x scim.ConnectionScope, id string, group bool) ([]byte, string, bool, bool, error) {
 	query := directoryGroupEdgeUserSQL
 	if group {
 		query = directoryGroupEdgeGroupSQL

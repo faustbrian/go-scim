@@ -42,7 +42,7 @@ func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x man
 		x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 {
 		return identity.Command{}, identity.ForbiddenError{}
 	}
-	wire, digest, err := managedReconcileApplyCandidate(x.Child)
+	wire, digest, err := managedReconcileApplyInputCandidate(x)
 	clear(wire)
 	if err != nil {
 		return identity.Command{}, err
@@ -50,17 +50,21 @@ func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x man
 	text := func(name, value string) identity.FeatureField {
 		return identity.FeatureField{Name: name, Value: identity.FeatureValue{Kind: identity.FeatureText, Text: value}}
 	}
+	child, user, resource := x.selectedChild()
 	return identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: binding, Operation: op, Fields: []identity.FeatureField{
 		text("organization", string(x.Scope.OrganizationID)), text("connection", string(x.Scope.ProviderConnectionID)),
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: x.Selector.ExpectedVersion}},
 		{Name: "mode", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: uint64(scim.ConnectionReconcileApply)}},
-		text("provider", string(x.Scope.ProviderID)), text("child-command", string(x.Child.CommandID)),
-		text("child-user", string(x.Child.UserID)), text("child-resource", x.Child.ResourceID),
+		text("provider", string(x.Scope.ProviderID)), text("child-command", string(child)),
+		text("child-user", string(user)), text("child-resource", resource),
 		{Name: "candidate", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: digest[:]}},
 	}})
 }
 
 func (p *managedReconcileApplyPhase) validateOriginalChild(x managedReconcileApplyInput) error {
+	if p.groupWithdrawal != nil || x.Group != nil {
+		return p.validateOriginalGroupChild(x)
+	}
 	c := x.Child
 	if x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 ||
 		c.ParentBinding != p.binding(x) || c.ParentID != x.CommandID || c.CommandID == c.ParentID ||

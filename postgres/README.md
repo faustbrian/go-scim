@@ -12,7 +12,7 @@ the original Work and exact organization source attribution; mapping changes
 cannot reuse an original key or continuation cursor. In-sync is uncounted,
 missing source grants report Update, changed source absence reports Remove,
 and stale/unmapped state remains Conflict. These are proposed contribution
-changes, not repairs: Apply stays closed, local grants and roles are untouched,
+changes, not repairs: that constructor keeps Apply closed, local grants and roles are untouched,
 and the ordinary constructor keeps its original behavior. Install the existing
 team, team-lifecycle and directory-team-grant schemas before selecting it.
 
@@ -85,6 +85,19 @@ outcome to recover the original parent and child. This is a live keyset walk,
 not an immutable inventory snapshot, and it does not skip unsupported Users.
 Local and other-source grants remain untouched. Group Apply stays closed;
 the ordinary constructor remains dry-run only and no HTTP route is added.
+
+For one preadmitted Group source withdrawal, select
+`NewManagedConnectionCookieGroupMembershipWithdrawalReconciler` with the exact
+one-Group/User mapping and `ManagedConnectionGroupWithdrawalConfig`. Supply
+the existing SSO generation-bound `DirectorySyncContributor`, original generation
+ID and complete one-child removal batch. Apply accepts only `Limit: 1` and the
+initial empty cursor. Native parent Work freezes and rechecks the genuine empty
+or tombstoned Group and active mapped User; the existing SSO registered child
+independently owns grant authority and checkpoint settlement. Only its committed
+receipt permits `Remove: 1`. After an unknown outcome, repeat the same key and
+selector, with the same original batch/generation and contributor binding.
+No local/different-source grant, role, identity or SCIM projection is changed.
+Group adds/updates, scans, continuation and HTTP mounting remain unselected.
 
 `ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
 it does not activate an administrator operation. Apply its unused, increasing

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Select one exact mapped Group source withdrawal through the existing keyed
+  parent preparation and injected SSO generation-bound contributor. Preserve
+  the original generation/batch/child/checkpoint and recover unknown outcomes
+  through the real service-account child without changing local or other-source
+  grants. Keep ordinary dry-run, User continuation and Group add/update separate.
+
 - Continue the explicitly selected limit-one User source-withdrawal Apply
   profile through committed User cursors. Retain the original page boundary
   in the existing protected candidate so an unknown next-page commit recovers

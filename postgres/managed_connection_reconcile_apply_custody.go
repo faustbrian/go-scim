@@ -14,11 +14,12 @@ const managedReconcileApplyPreparedAction = managedReconcileApplyAction + ".prep
 
 func (p *managedReconcileApplyPhase) preparationPlan() kernel.SCIMManagedReconcileApplyPlan {
 	x := p.input
-	wire, digest, _ := managedReconcileApplyCandidate(x.Child)
+	wire, digest, _ := managedReconcileApplyInputCandidate(x)
 	clear(wire)
+	child, user, resource := x.selectedChild()
 	return kernel.SCIMManagedReconcileApplyPlan{ConnectionVersion: x.Selector.ExpectedVersion,
-		OrganizationID: string(x.Scope.OrganizationID), ChildCommandID: x.Child.CommandID,
-		ChildUserID: x.Child.UserID, ChildResourceID: x.Child.ResourceID, CandidateDigest: digest}
+		OrganizationID: string(x.Scope.OrganizationID), ChildCommandID: child,
+		ChildUserID: user, ChildResourceID: resource, CandidateDigest: digest}
 }
 
 func (p *managedReconcileApplyPhase) preparationPlanPointer() *kernel.SCIMManagedReconcileApplyPlan {
@@ -56,6 +57,9 @@ func (p *managedReconcileApplyPhase) requireWithdrawalOriginal(x managedReconcil
 // then the connection lock. Lock this exact selected projection next, then read
 // only its same member incarnation/source under the retained organization lock.
 func (p *managedReconcileApplyPhase) requireOriginalSelection(ctx context.Context, w kernel.Work) error {
+	if p.input.Group != nil {
+		return p.requireOriginalGroupSelection(ctx, w)
+	}
 	if err := p.validateOriginalChild(p.input); err != nil {
 		return err
 	}

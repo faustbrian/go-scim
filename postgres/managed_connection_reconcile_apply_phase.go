@@ -18,29 +18,34 @@ import (
 // committed receipt proves preparation only, never queued or applied membership.
 // Runtime composition remains private until the native closed owner is adopted.
 type managedReconcileApplyPhase struct {
-	service        *ManagedConnectionService
-	writer         *managedConnectionWriter
-	request        managedReconcileRequest
-	admin          managedAdmin
-	view           organization.View
-	cookie         *managedCookieAuthority
-	keys           kernel.RequestKeyConfig
-	command        identity.Command
-	registry       *kernel.ContributorRegistry
-	input          managedReconcileApplyInput
-	source         *Service
-	prepared       identity.CommandID
-	preparationErr error
-	fingerprint    [32]byte
-	generation     uint64
-	applied        bool
-	committed      bool
+	service         *ManagedConnectionService
+	writer          *managedConnectionWriter
+	request         managedReconcileRequest
+	admin           managedAdmin
+	view            organization.View
+	cookie          *managedCookieAuthority
+	keys            kernel.RequestKeyConfig
+	command         identity.Command
+	registry        *kernel.ContributorRegistry
+	input           managedReconcileApplyInput
+	source          *Service
+	prepared        identity.CommandID
+	preparationErr  error
+	fingerprint     [32]byte
+	generation      uint64
+	applied         bool
+	committed       bool
+	groupWithdrawal *managedReconcileGroupApplyPolicy
 }
 
 // Prepare current authority and request-key intent without loading the current
 // connection version, cursor position or resource projection. Original keyed
 // input must be recovered by the existing coordinator before those fresh reads.
 func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCall(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
+	return s.prepareManagedReconcileApplyCookieCallGroup(ctx, request, cookie, nil)
+}
+
+func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCallGroup(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 	bad := func(err error) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 		return nil, kernel.RequestKeyScope{}, identity.RequestIntent{}, err
 	}
@@ -50,7 +55,7 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCall(ctx co
 	if err := request.validate(s.config.Limits); err != nil {
 		return bad(err)
 	}
-	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 {
+	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 || group != nil && request.selector.Cursor != "" {
 		return bad(identity.InvalidInputError{Field: "connection_reconciliation"})
 	}
 	if request.selector.Limit > maximumManagedReconcileProjectionPage || len(request.selector.Cursor) > 512 {
@@ -83,12 +88,15 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCall(ctx co
 	if writer == nil {
 		return bad(ErrInvalidConfiguration)
 	}
-	p := &managedReconcileApplyPhase{service: s, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys}
+	p := &managedReconcileApplyPhase{service: s, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys, groupWithdrawal: group}
 	// This owner has no bearer variant. Preserve the existing request-key owner
 	// while isolating its originals from every other managed cookie operation.
 	namespace := sha256.Sum256([]byte("scim-managed-reconcile-apply-cookie-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-reconcile-apply-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
-	intent, err := managedReconcileIntent(request.selector, org, writer.config.Provisioning.ConfigurationID, s.config.Limits)
+	if group != nil {
+		p.keys.Namespace = "scim-group-apply-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
+	}
+	intent, err := managedReconcileIntent(request.selector, org, p.configuration(), s.config.Limits)
 	if err != nil {
 		return bad(err)
 	}
