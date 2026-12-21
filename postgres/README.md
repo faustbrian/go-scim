@@ -5,6 +5,17 @@ the existing PostgreSQL identity, organization, authorization, audit and
 transactional-outbox owners. It does not implement another identity engine,
 transaction coordinator or command journal.
 
+For one explicitly mapped direct Group/User-to-team observation, select
+`NewManagedConnectionCookieGroupMembershipReconciler` with exactly one Group
+and member in the existing `DirectoryMappingConfig`. Its cookie dry-run uses
+the original Work and exact organization source attribution; mapping changes
+cannot reuse an original key or continuation cursor. In-sync is uncounted,
+missing source grants report Update, changed source absence reports Remove,
+and stale/unmapped state remains Conflict. These are proposed contribution
+changes, not repairs: Apply stays closed, local grants and roles are untouched,
+and the ordinary constructor keeps its original behavior. Install the existing
+team, team-lifecycle and directory-team-grant schemas before selecting it.
+
 ## Selected profile
 
 The public service composes authorized discovery and Users create, get, replace,

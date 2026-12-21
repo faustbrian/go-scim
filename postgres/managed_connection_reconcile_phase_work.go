@@ -235,6 +235,11 @@ func (p *managedReconcilePhase) readDryRunPage(ctx context.Context, w kernel.Wor
 		if err != nil {
 			return scim.ConnectionReconcileResult{}, err
 		}
+	} else if p.group != nil {
+		result.Counts, err = p.readGroupClassifications(ctx, w, page)
+		if err != nil {
+			return scim.ConnectionReconcileResult{}, err
+		}
 	} else {
 		// This native profile has no Group-to-team source binding. Every
 		// selected Group is unresolved, never an inferred create/remove action.

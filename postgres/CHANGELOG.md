@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Select one explicitly mapped Group/member-to-team dry-run observation through
+  the existing cookie command and organization Work owners. Preserve original
+  retry/cursor mapping, default User behavior and independent local grants;
+  keep Group Apply closed. Inactive source Users remain conflicts even when
+  their Group edge is absent or tombstoned.
+
 - Select atomic User-containing create-only Bulk components through
   `BulkService.WithUserCreateCycles()`. Configured reference-valued User
   extensions and mutually referencing Groups retain original command

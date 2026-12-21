@@ -19,6 +19,7 @@ import (
 // closed dry-run Work and durable result owner are composed with it.
 type managedReconcilePhase struct {
 	service        *ManagedConnectionService
+	group          *managedReconcileGroupPolicy
 	writer         *managedConnectionWriter
 	request        managedReconcileRequest
 	admin          managedAdmin
@@ -42,6 +43,10 @@ type managedReconcilePhase struct {
 // connection version, cursor position or resource projection. Original keyed
 // input must be recovered by the existing coordinator before those fresh reads.
 func (s *ManagedConnectionService) prepareManagedReconcileCookieCall(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
+	return s.prepareManagedReconcileCookieCallGroup(ctx, request, cookie, nil)
+}
+
+func (s *ManagedConnectionService) prepareManagedReconcileCookieCallGroup(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupPolicy) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 	bad := func(err error) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 		return nil, kernel.RequestKeyScope{}, identity.RequestIntent{}, err
 	}
@@ -84,12 +89,12 @@ func (s *ManagedConnectionService) prepareManagedReconcileCookieCall(ctx context
 	if writer == nil {
 		return bad(ErrInvalidConfiguration)
 	}
-	p := &managedReconcilePhase{service: s, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys}
+	p := &managedReconcilePhase{service: s, group: group, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys}
 	// This owner has no bearer variant. Preserve the existing request-key owner
 	// while isolating its originals from every other managed cookie operation.
 	namespace := sha256.Sum256([]byte("scim-managed-reconcile-cookie-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-reconcile-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
-	intent, err := managedReconcileIntent(request.selector, org, writer.config.Provisioning.ConfigurationID, s.config.Limits)
+	intent, err := managedReconcileIntent(request.selector, org, p.configuration(), s.config.Limits)
 	if err != nil {
 		return bad(err)
 	}

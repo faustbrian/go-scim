@@ -19,6 +19,7 @@ type ManagedConnectionCookieReconciler struct {
 	service              *ManagedConnectionService
 	keys                 []session.CSRFKey
 	membershipWithdrawal bool
+	group                *managedReconcileGroupPolicy
 }
 
 // ConnectionReconcileCookie uses the protected, credential-free dry-run profile
@@ -46,7 +47,7 @@ func (r *ManagedConnectionCookieReconciler) ConnectionReconcileCookie(ctx contex
 		}
 		return r.applyMembershipWithdrawal(ctx, request, cookie)
 	}
-	p, scope, intent, err := r.service.prepareManagedReconcileCookieCall(ctx, request, cookie)
+	p, scope, intent, err := r.service.prepareManagedReconcileCookieCallGroup(ctx, request, cookie, r.group)
 	if err != nil {
 		return scim.ConnectionReconcileResult{}, err
 	}
