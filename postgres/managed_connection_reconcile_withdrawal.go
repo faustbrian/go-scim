@@ -35,6 +35,9 @@ type managedReconcileWithdrawalInput struct {
 	At                                                  time.Time
 	Authority                                           managedCreateAuthority
 	Owner                                               organization.CredentialAuthorityObservation
+	// Retain the original page lookahead in the existing protected candidate.
+	// Omission preserves the canonical bytes of previously admitted originals.
+	NextAfter string `json:",omitempty"`
 }
 
 func (x managedReconcileWithdrawalInput) validate() error {

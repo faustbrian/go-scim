@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Continue the explicitly selected limit-one User source-withdrawal Apply
+  profile through committed User cursors. Retain the original page boundary
+  in the existing protected candidate so an unknown next-page commit recovers
+  the same parent and child without repeating effects or changing local and
+  other-source grants. Keep Group Apply and unsupported User states closed.
+
 - Select one explicitly mapped Group/member-to-team dry-run observation through
   the existing cookie command and organization Work owners. Preserve original
   retry/cursor mapping, default User behavior and independent local grants;

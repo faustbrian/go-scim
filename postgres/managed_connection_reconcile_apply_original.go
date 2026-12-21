@@ -39,7 +39,7 @@ func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x man
 	if binding.ValidateFor(op) != nil || binding.TenantID != x.Scope.TenantID ||
 		binding.RecordID != string(x.Scope.ProviderConnectionID) || binding.CommandID != x.CommandID ||
 		binding.ActorKind != authorization.SubjectUser || binding.ActorID != identity.ActorID(binding.UserID) ||
-		x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 || x.Selector.Cursor != "" {
+		x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 {
 		return identity.Command{}, identity.ForbiddenError{}
 	}
 	wire, digest, err := managedReconcileApplyCandidate(x.Child)
@@ -62,7 +62,7 @@ func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x man
 
 func (p *managedReconcileApplyPhase) validateOriginalChild(x managedReconcileApplyInput) error {
 	c := x.Child
-	if x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 || x.Selector.Cursor != "" ||
+	if x.Selector.Mode != scim.ConnectionReconcileApply || x.Selector.Limit != 1 ||
 		c.ParentBinding != p.binding(x) || c.ParentID != x.CommandID || c.CommandID == c.ParentID ||
 		c.Scope != x.Scope || c.ConnectionVersion != x.Selector.ExpectedVersion || c.Previous != x.Previous ||
 		!bytes.Equal(c.Mappings, x.Mappings) || c.At != x.At || c.Authority != x.Authority ||
@@ -70,6 +70,10 @@ func (p *managedReconcileApplyPhase) validateOriginalChild(x managedReconcileApp
 		c.MemberVersion == 0 || c.MemberAuthority == 0 || c.ContributionVersion == 0 || c.ContributionVersion == math.MaxUint64 ||
 		c.ProjectionDigest == ([32]byte{}) || c.Owner.Validate(organization.CredentialAuthorityQuery{TenantID: x.Scope.TenantID, OrganizationID: x.Scope.OrganizationID}, x.At) != nil ||
 		c.Owner.Version != x.Authority.Organization.Version || c.Owner.CredentialVersion != x.Authority.Organization.CredentialVersion {
+		return identity.ForbiddenError{}
+	}
+	position, ok := decodeManagedReconcileCursor(x.Scope, x.Selector, x.Configuration, x.Limits, p.service.config.CursorKey)
+	if !ok || position.resourceType != "User" || c.ResourceID <= position.after || (c.NextAfter != "" && c.NextAfter != c.ResourceID) {
 		return identity.ForbiddenError{}
 	}
 	for _, command := range []identity.CommandID{c.ParentID, c.CommandID, c.ProjectionCommand} {
@@ -101,7 +105,11 @@ func (p *managedReconcileApplyPhase) selectOriginalWithdrawal(ctx context.Contex
 	if err != nil {
 		return bad(err)
 	}
-	page, err := p.service.readManagedReconcileProjectionPageTransport(ctx, p.request.auth, p.admin, p.view, connection, "User", "", 1, p.cookie)
+	position, ok := decodeManagedReconcileCursor(x.Scope, x.Selector, x.Configuration, x.Limits, p.service.config.CursorKey)
+	if !ok || position.resourceType != "User" {
+		return bad(identity.ForbiddenError{})
+	}
+	page, err := p.service.readManagedReconcileProjectionPageTransport(ctx, p.request.auth, p.admin, p.view, connection, "User", position.after, 1, p.cookie)
 	if err != nil {
 		return bad(err)
 	}
@@ -132,6 +140,7 @@ func (p *managedReconcileApplyPhase) selectOriginalWithdrawal(ctx context.Contex
 	owner := x.Authority.Organization
 	owner.Actor = organization.Member{}
 	c := managedReconcileWithdrawalInput{ParentID: x.CommandID, ParentBinding: p.binding(x), Scope: x.Scope,
+		NextAfter:  page.after,
 		ResourceID: projection.resourceID, UserID: projection.userID, Deleted: projection.deleted,
 		ContributionVersion: attribution.Membership.ContributionVersion, MemberVersion: attribution.Membership.Member.Version, MemberAuthority: attribution.Membership.Member.AuthorizationVersion,
 		ConnectionVersion: x.Selector.ExpectedVersion, Previous: x.Previous, Mappings: bytes.Clone(x.Mappings), At: x.At, Authority: x.Authority, Owner: owner}

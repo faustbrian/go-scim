@@ -14,12 +14,13 @@ import (
 // lifetime. Existing callers of NewManagedConnectionCookieReconciler stay dry-run
 // only. This constructor does not mount HTTP or advertise general reconciliation.
 //
-// Only Apply, the initial cursor and limit one are accepted. There is no fallback
-// to another mode or native request-key namespace under the original key.
-// Its sole selected first
-// User must be inactive or deleted, with an active exact current-incarnation
+// Only Apply and limit one are accepted. A returned User continuation may select
+// the next independently admitted command; dry-run and Group cursors cannot.
+// There is no fallback to another mode or native request-key namespace under
+// the original key. Its sole selected next User must be inactive or deleted,
+// with an active exact current-incarnation
 // source contribution and RemoveMembership policy. Other plans reject without
-// inferred repairs; there is no Group, identity-state, creation, pagination or
+// inferred repairs; there is no Group, identity-state, creation or
 // cross-child fallback. Membership source/effect history must be installed before
 // selection, including ManagedSCIMReconcileWithdrawalEffectMigrationSource.
 //
@@ -30,6 +31,11 @@ import (
 // recover the same parent and child; no fresh plan or authority is substituted.
 // Remove counts that source contribution, not identity deletion or removal of
 // effective membership when another contribution remains active.
+// The original bounded page retains whether another User followed it; only its
+// committed child permits returning that continuation. A next page needs a new
+// request key and fresh native owner authority. This is a live keyset walk, not
+// an immutable whole-connection snapshot: no Group scan or skip over unsupported
+// User states occurs. Original retries do not adopt later owner-version changes.
 func NewManagedConnectionCookieMembershipWithdrawalReconciler(service *ManagedConnectionService, keys []session.CSRFKey) (*ManagedConnectionCookieReconciler, error) {
 	reconciler, err := NewManagedConnectionCookieReconciler(service, keys)
 	if err != nil {
@@ -77,6 +83,13 @@ func (r *ManagedConnectionCookieReconciler) applyMembershipWithdrawal(ctx contex
 		Scope: original.Scope, ConnectionVersion: original.ConnectionVersion,
 		Mode: scim.ConnectionReconcileApply, Examined: 1,
 		Counts: scim.ConnectionReconcileCounts{Remove: 1},
+	}
+	if original.NextAfter != "" {
+		result.NextCursor = encodeManagedReconcileCursor(original.Scope, request.selector, preparation.parent.input.Configuration,
+			preparation.parent.input.Limits, managedReconcilePosition{resourceType: "User", after: original.NextAfter}, r.service.config.CursorKey)
+		if result.NextCursor == "" {
+			return scim.ConnectionReconcileResult{}, identity.UnavailableError{}
+		}
 	}
 	if result.Validate(request.selector, r.service.config.Limits) != nil {
 		return scim.ConnectionReconcileResult{}, identity.UnavailableError{}

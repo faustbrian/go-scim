@@ -31,7 +31,8 @@ type ManagedConnectionCookieReconciler struct {
 // Fresh original-cookie org:scim-reconcile authority and the stored synchronizer
 // are required before admission, within Work, and before disclosure.
 // NewManagedConnectionCookieMembershipWithdrawalReconciler instead selects one
-// separately admitted native withdrawal for Apply, with limit one and no cursor.
+// separately admitted native withdrawal for Apply, with limit one and an optional
+// User continuation from a committed page of that same Apply profile.
 // That constructor rejects other modes; the ordinary one remains dry-run only.
 func (r *ManagedConnectionCookieReconciler) ConnectionReconcileCookie(ctx context.Context, auth organization.Authentication, token session.CSRFToken, key identity.IdempotencyKey, selector scim.ConnectionReconcileRequest) (scim.ConnectionReconcileResult, error) {
 	if r == nil || r.service == nil || ctx == nil {

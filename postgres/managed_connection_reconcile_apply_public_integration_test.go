@@ -60,7 +60,7 @@ func TestManagedConnectionCookieMembershipWithdrawalPublicOriginalReplay(t *test
 				if err != nil || first.Validate(fixture.request.selector, fixture.service.config.Limits) != nil ||
 					first.Scope != fixture.connection.Connection.Scope() || first.Mode != scim.ConnectionReconcileApply ||
 					first.ConnectionVersion != fixture.request.selector.ExpectedVersion || first.Examined != 1 ||
-					first.Counts != (scim.ConnectionReconcileCounts{Remove: 1}) || first.NextCursor != "" || first.ReconciliationCursor != "" {
+					first.Counts != (scim.ConnectionReconcileCounts{Remove: 1}) || first.NextCursor == "" || first.ReconciliationCursor != "" {
 					t.Fatal("public Apply did not acknowledge only the real committed withdrawal", first, err)
 				}
 				snapshot := publicReconcileWithdrawalSnapshot(t, fixture)

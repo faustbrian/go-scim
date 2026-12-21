@@ -19,6 +19,7 @@ type managedReconcileWithdrawalNativeFixture struct {
 	service        *ManagedConnectionService
 	connection     ConnectionCreateResult
 	resource, user string
+	nextResource   string
 	otherSource    bool
 	request        managedReconcileRequest
 	cookie         *managedCookieAuthority
@@ -29,6 +30,10 @@ type managedReconcileWithdrawalNativeFixture struct {
 // membership fixture seeds. Resources and inactivity/tombstones come from real
 // native commands; no expected withdrawal effect, audit or success is seeded.
 func newManagedReconcileWithdrawalNativeFixture(t *testing.T, deleted, otherSource bool) managedReconcileWithdrawalNativeFixture {
+	return newManagedReconcileWithdrawalNativeFixturePages(t, deleted, otherSource, false)
+}
+
+func newManagedReconcileWithdrawalNativeFixturePages(t *testing.T, deleted, otherSource, deleteNext bool) managedReconcileWithdrawalNativeFixture {
 	t.Helper()
 	f, service := managedGroupCreateFixture(t)
 	installSource(t, f.ctx, f.pool, organizationpg.DirectoryMembershipMigrationSource{Version: 52})
@@ -112,6 +117,16 @@ func newManagedReconcileWithdrawalNativeFixture(t *testing.T, deleted, otherSour
 			t.Fatal("native admitted Patch did not retain the exact resource and advance its inactive representation")
 		}
 	}
+	if deleteNext {
+		if !deleted {
+			t.Fatal("additional page fixture requires native tombstone profile")
+		}
+		extra := users[1]
+		out, err := service.ExecuteManagedProvisioning(f.ctx, f.tenant, scim.Request{Operation: scim.UserDelete, Credential: connection.Bearer, IdempotencyKey: "withdraw-native-next-state", ResourceID: extra.resource, IfMatch: extra.response.ETag})
+		if err != nil || out.Status != 204 {
+			t.Fatal("establish next actual native tombstone before stale source seed", out.Status, err)
+		}
+	}
 	scope := connection.Connection.Scope()
 	userFor := func(resource string) string {
 		t.Helper()
@@ -149,13 +164,20 @@ func newManagedReconcileWithdrawalNativeFixture(t *testing.T, deleted, otherSour
 			t.Fatal(err)
 		}
 		seedManagedWithdrawalGrant(t, f, selectedUser, string(otherConnection.Connection.Scope().ProviderID), string(otherConnection.Connection.Scope().ProviderConnectionID), string(otherResource))
+		if deleteNext {
+			otherResource, err := identity.NewSubjectID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			seedManagedWithdrawalGrant(t, f, siblingUser, string(otherConnection.Connection.Scope().ProviderID), string(otherConnection.Connection.Scope().ProviderConnectionID), string(otherResource))
+		}
 	}
 	auth, token, key := issueManagedUpdateCookie(t, f)
 	originalKey, err := identity.NewIdempotencyKey([]byte("withdraw-native-original-parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := managedReconcileWithdrawalNativeFixture{f: f, service: service, connection: connection, resource: selected.resource, user: selectedUser, otherSource: otherSource,
+	v := managedReconcileWithdrawalNativeFixture{f: f, service: service, connection: connection, resource: selected.resource, user: selectedUser, nextResource: users[1].resource, otherSource: otherSource,
 		request: managedReconcileRequest{auth: auth, key: originalKey, selector: scim.ConnectionReconcileRequest{ConnectionID: scope.ProviderConnectionID, ExpectedVersion: 1, Mode: scim.ConnectionReconcileApply, Limit: 1}},
 		cookie:  &managedCookieAuthority{token: token, keys: []session.CSRFKey{key}}}
 	v.protected = v.protectedSnapshot(t)

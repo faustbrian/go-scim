@@ -75,6 +75,17 @@ bounded dry-run page selector. An exact authorized retry returns its original
 result instead of rescanning resources. Use a distinct request key for the
 next page. Dry-run results never authorize or apply repairs.
 
+For the separately selected User membership-withdrawal Apply profile, use
+`NewManagedConnectionCookieMembershipWithdrawalReconciler` with Apply and
+`Limit: 1`. After installing the existing withdrawal effect history, each
+page can retire only its selected inactive/deleted User's exact current source
+contribution. A committed page may return a User continuation; use a new key
+for that next page, but repeat the same key and selector after an unknown
+outcome to recover the original parent and child. This is a live keyset walk,
+not an immutable inventory snapshot, and it does not skip unsupported Users.
+Local and other-source grants remain untouched. Group Apply stays closed;
+the ordinary constructor remains dry-run only and no HTTP route is added.
+
 `ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
 it does not activate an administrator operation. Apply its unused, increasing
 versions after `ManagedConnectionsMigrationSource`: create empty admission

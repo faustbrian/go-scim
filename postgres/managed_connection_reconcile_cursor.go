@@ -25,7 +25,8 @@ const (
 )
 
 func encodeManagedReconcileCursor(scope scim.ConnectionScope, selector scim.ConnectionReconcileRequest, configuration string, limits scim.Limits, position managedReconcilePosition, key [32]byte) string {
-	if !managedReconcileCursorBindingValid(scope, selector, configuration, limits, key) || !managedReconcilePositionValid(position) {
+	if !managedReconcileCursorBindingValid(scope, selector, configuration, limits, key) || !managedReconcilePositionValid(position) ||
+		(selector.Mode == scim.ConnectionReconcileApply && position.resourceType != "User") {
 		return ""
 	}
 	var cursor [managedReconcileCursorBytes]byte
@@ -73,7 +74,7 @@ func decodeManagedReconcileCursor(scope scim.ConnectionScope, selector scim.Conn
 	default:
 		return managedReconcilePosition{}, false
 	}
-	if !managedReconcilePositionValid(position) {
+	if !managedReconcilePositionValid(position) || (selector.Mode == scim.ConnectionReconcileApply && position.resourceType != "User") {
 		return managedReconcilePosition{}, false
 	}
 	return position, true
@@ -91,7 +92,8 @@ func managedReconcilePositionValid(position managedReconcilePosition) bool {
 }
 
 func managedReconcileCursorBindingValid(scope scim.ConnectionScope, selector scim.ConnectionReconcileRequest, configuration string, limits scim.Limits, key [32]byte) bool {
-	if key == ([32]byte{}) || selector.Validate(limits) != nil || selector.Mode != scim.ConnectionReconcileDryRun ||
+	if key == ([32]byte{}) || selector.Validate(limits) != nil ||
+		(selector.Mode == scim.ConnectionReconcileApply && selector.Limit != 1) ||
 		scope.ProviderConnectionID != selector.ConnectionID || !configuredID(string(scope.ProviderID)) ||
 		!boundedASCII(configuration, 1, 128) || limits.StringBytes < managedReconcileCursorLength {
 		return false

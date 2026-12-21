@@ -50,7 +50,7 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCall(ctx co
 	if err := request.validate(s.config.Limits); err != nil {
 		return bad(err)
 	}
-	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 || request.selector.Cursor != "" {
+	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 {
 		return bad(identity.InvalidInputError{Field: "connection_reconciliation"})
 	}
 	if request.selector.Limit > maximumManagedReconcileProjectionPage || len(request.selector.Cursor) > 512 {
