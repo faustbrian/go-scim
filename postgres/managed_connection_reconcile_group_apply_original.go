@@ -24,6 +24,9 @@ type managedReconcileGroupApplyInput struct {
 
 func (p *managedReconcileApplyPhase) configuration() string {
 	base := p.writer.config.Provisioning.ConfigurationID
+	if p.groupRepair != nil {
+		return p.groupRepair.configuration(base)
+	}
 	if p.groupWithdrawal == nil {
 		return base
 	}
@@ -31,6 +34,9 @@ func (p *managedReconcileApplyPhase) configuration() string {
 }
 
 func (x managedReconcileApplyInput) selectedChild() (identity.CommandID, identity.UserID, string) {
+	if x.GroupRepair != nil {
+		return x.GroupRepair.Batch.CommandID, x.GroupRepair.Batch.User, x.GroupRepair.Batch.Group
+	}
 	if x.Group != nil {
 		return x.Group.Batch.CommandID, x.Group.Batch.User, x.Group.Batch.Group
 	}
@@ -38,6 +44,13 @@ func (x managedReconcileApplyInput) selectedChild() (identity.CommandID, identit
 }
 
 func managedReconcileApplyInputCandidate(x managedReconcileApplyInput) ([]byte, [32]byte, error) {
+	if x.GroupRepair != nil {
+		wire, err := json.Marshal(x.GroupRepair)
+		if err != nil || len(wire) > managedReconcileApplyMaximumInput {
+			return nil, [32]byte{}, identity.UnavailableError{}
+		}
+		return wire, sha256.Sum256(wire), nil
+	}
 	if x.Group == nil {
 		return managedReconcileApplyCandidate(x.Child)
 	}

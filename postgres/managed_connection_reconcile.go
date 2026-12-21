@@ -21,6 +21,7 @@ type ManagedConnectionCookieReconciler struct {
 	membershipWithdrawal bool
 	group                *managedReconcileGroupPolicy
 	groupWithdrawal      *managedReconcileGroupApplyPolicy
+	groupRepair          *managedReconcileGroupRepairPolicy
 }
 
 // ConnectionReconcileCookie uses the protected, credential-free dry-run profile
@@ -43,6 +44,9 @@ func (r *ManagedConnectionCookieReconciler) ConnectionReconcileCookie(ctx contex
 	defer cancel()
 	request := managedReconcileRequest{auth: auth, selector: selector, key: key}
 	cookie := &managedCookieAuthority{token: token, keys: r.keys}
+	if r.groupRepair != nil {
+		return r.applyGroupMembershipRepair(ctx, request, cookie)
+	}
 	if r.groupWithdrawal != nil {
 		return r.applyGroupMembershipWithdrawal(ctx, request, cookie)
 	}

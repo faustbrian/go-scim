@@ -14,6 +14,9 @@ func validateManagedReconcileApplyTerminal(binding identity.CommandBinding, vers
 		return identity.UnknownCommitError{CommandID: binding.CommandID}
 	}
 	operation := managedReconcileApplyRegistration().Operation
+	if binding.ValidateFor(kernel.SCIMManagedReconcileGroupAddRegistration().Operation) == nil {
+		operation = kernel.SCIMManagedReconcileGroupAddRegistration().Operation
+	}
 	if version == 0 || result.Validate() != nil || result.Binding != binding ||
 		result.Feature == nil || result.Feature.Operation != operation ||
 		result.Feature.BeforeVersion != version || result.Feature.AfterVersion != version {

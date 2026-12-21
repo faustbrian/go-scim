@@ -57,6 +57,9 @@ func (p *managedReconcileApplyPhase) requireWithdrawalOriginal(x managedReconcil
 // then the connection lock. Lock this exact selected projection next, then read
 // only its same member incarnation/source under the retained organization lock.
 func (p *managedReconcileApplyPhase) requireOriginalSelection(ctx context.Context, w kernel.Work) error {
+	if p.input.GroupRepair != nil {
+		return p.requireOriginalGroupRepairSelection(ctx, w)
+	}
 	if p.input.Group != nil {
 		return p.requireOriginalGroupSelection(ctx, w)
 	}

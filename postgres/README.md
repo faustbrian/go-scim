@@ -83,7 +83,7 @@ contribution. A committed page may return a User continuation; use a new key
 for that next page, but repeat the same key and selector after an unknown
 outcome to recover the original parent and child. This is a live keyset walk,
 not an immutable inventory snapshot, and it does not skip unsupported Users.
-Local and other-source grants remain untouched. Group Apply stays closed;
+Local and other-source grants remain untouched. That User constructor leaves Group Apply closed;
 the ordinary constructor remains dry-run only and no HTTP route is added.
 
 For one preadmitted Group source withdrawal, select
@@ -97,7 +97,22 @@ independently owns grant authority and checkpoint settlement. Only its committed
 receipt permits `Remove: 1`. After an unknown outcome, repeat the same key and
 selector, with the same original batch/generation and contributor binding.
 No local/different-source grant, role, identity or SCIM projection is changed.
-Group adds/updates, scans, continuation and HTTP mounting remain unselected.
+That withdrawal constructor selects no Group adds/updates, scans, continuation
+or HTTP mounting.
+
+For one preadmitted Group source add/repair, select
+`NewManagedConnectionCookieGroupMembershipRepairReconciler` with the same exact
+mapping discipline and `ManagedConnectionGroupRepairConfig`. Supply the actual
+generation-bound SSO contributor and original one-child Add batch. Only Apply,
+`Limit: 1` and the initial empty cursor are accepted. The distinct protected
+Group-add schema freezes the genuine present edge and active mapped User;
+organization Work rejects a source already in sync. The separately admitted
+SSO child adds or repairs only its own missing, inactive or stale contribution.
+Only its actual committed receipt/checkpoint permits `Update: 1`; a prepared
+parent is not successful application. Retry an unknown outcome with the same
+key, selector, mapping, generation and batch. Local/different-source grants and
+User/withdrawal profiles stay unchanged. No general Group CRUD, scan,
+continuation, new migration or HTTP mounting is selected by this constructor.
 
 `ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
 it does not activate an administrator operation. Apply its unused, increasing

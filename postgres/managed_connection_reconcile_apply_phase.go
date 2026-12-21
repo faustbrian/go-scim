@@ -36,6 +36,7 @@ type managedReconcileApplyPhase struct {
 	applied         bool
 	committed       bool
 	groupWithdrawal *managedReconcileGroupApplyPolicy
+	groupRepair     *managedReconcileGroupRepairPolicy
 }
 
 // Prepare current authority and request-key intent without loading the current
@@ -46,6 +47,10 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCall(ctx co
 }
 
 func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCallGroup(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
+	return s.prepareManagedReconcileApplyCookieCallSelected(ctx, request, cookie, group, nil)
+}
+
+func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCallSelected(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy, repair *managedReconcileGroupRepairPolicy) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 	bad := func(err error) (*managedReconcileApplyPhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 		return nil, kernel.RequestKeyScope{}, identity.RequestIntent{}, err
 	}
@@ -55,7 +60,8 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCallGroup(c
 	if err := request.validate(s.config.Limits); err != nil {
 		return bad(err)
 	}
-	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 || group != nil && request.selector.Cursor != "" {
+	if request.selector.Mode != scim.ConnectionReconcileApply || request.selector.Limit != 1 ||
+		(group != nil || repair != nil) && request.selector.Cursor != "" || group != nil && repair != nil {
 		return bad(identity.InvalidInputError{Field: "connection_reconciliation"})
 	}
 	if request.selector.Limit > maximumManagedReconcileProjectionPage || len(request.selector.Cursor) > 512 {
@@ -88,13 +94,16 @@ func (s *ManagedConnectionService) prepareManagedReconcileApplyCookieCallGroup(c
 	if writer == nil {
 		return bad(ErrInvalidConfiguration)
 	}
-	p := &managedReconcileApplyPhase{service: s, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys, groupWithdrawal: group}
+	p := &managedReconcileApplyPhase{service: s, writer: writer, request: request, admin: admin, view: view, cookie: cookie, keys: writer.keys, groupWithdrawal: group, groupRepair: repair}
 	// This owner has no bearer variant. Preserve the existing request-key owner
 	// while isolating its originals from every other managed cookie operation.
 	namespace := sha256.Sum256([]byte("scim-managed-reconcile-apply-cookie-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-reconcile-apply-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
 	if group != nil {
 		p.keys.Namespace = "scim-group-apply-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
+	}
+	if repair != nil {
+		p.keys.Namespace = "scim-group-repair-cookie-" + base64.RawURLEncoding.EncodeToString(namespace[:])
 	}
 	intent, err := managedReconcileIntent(request.selector, org, p.configuration(), s.config.Limits)
 	if err != nil {
@@ -142,7 +151,7 @@ func (p *managedReconcileApplyPhase) recoveryQuery() (identity.RecoveryQuery, er
 		return identity.RecoveryQuery{}, identity.UnavailableError{}
 	}
 	feature, ok := p.command.Feature()
-	if !ok || feature.Operation != managedReconcileApplyRegistration().Operation || feature.Binding.TenantID != p.admin.tenant ||
+	if !ok || feature.Operation != p.registration().Operation || feature.Binding.TenantID != p.admin.tenant ||
 		feature.Binding.UserID != p.admin.user || feature.Binding.ActorID != identity.ActorID(p.admin.user) || feature.Binding.ActorKind != authorization.SubjectUser ||
 		feature.Binding.RecordID != string(p.request.selector.ConnectionID) {
 		return identity.RecoveryQuery{}, identity.ForbiddenError{}

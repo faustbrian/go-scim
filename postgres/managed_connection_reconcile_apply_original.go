@@ -36,6 +36,9 @@ func managedReconcileApplyCandidate(x managedReconcileWithdrawalInput) ([]byte, 
 
 func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x managedReconcileApplyInput) (identity.Command, error) {
 	op := managedReconcileApplyRegistration().Operation
+	if x.GroupRepair != nil {
+		op = kernel.SCIMManagedReconcileGroupAddRegistration().Operation
+	}
 	if binding.ValidateFor(op) != nil || binding.TenantID != x.Scope.TenantID ||
 		binding.RecordID != string(x.Scope.ProviderConnectionID) || binding.CommandID != x.CommandID ||
 		binding.ActorKind != authorization.SubjectUser || binding.ActorID != identity.ActorID(binding.UserID) ||
@@ -62,6 +65,9 @@ func managedReconcileApplyOriginalCommand(binding identity.CommandBinding, x man
 }
 
 func (p *managedReconcileApplyPhase) validateOriginalChild(x managedReconcileApplyInput) error {
+	if p.groupRepair != nil || x.GroupRepair != nil {
+		return p.validateOriginalGroupRepairChild(x)
+	}
 	if p.groupWithdrawal != nil || x.Group != nil {
 		return p.validateOriginalGroupChild(x)
 	}

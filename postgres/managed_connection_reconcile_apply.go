@@ -16,6 +16,10 @@ func (s *ManagedConnectionService) prepareOriginalWithdrawalCookie(ctx context.C
 }
 
 func (s *ManagedConnectionService) prepareOriginalReconcileApplyCookie(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy) (managedReconcileApplyPreparation, error) {
+	return s.prepareOriginalReconcileApplyCookieSelected(ctx, request, cookie, group, nil)
+}
+
+func (s *ManagedConnectionService) prepareOriginalReconcileApplyCookieSelected(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupApplyPolicy, repair *managedReconcileGroupRepairPolicy) (managedReconcileApplyPreparation, error) {
 	bad := func(err error) (managedReconcileApplyPreparation, error) {
 		return managedReconcileApplyPreparation{}, err
 	}
@@ -24,7 +28,7 @@ func (s *ManagedConnectionService) prepareOriginalReconcileApplyCookie(ctx conte
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, scope, intent, err := s.prepareManagedReconcileApplyCookieCallGroup(ctx, request, cookie, group)
+	p, scope, intent, err := s.prepareManagedReconcileApplyCookieCallSelected(ctx, request, cookie, group, repair)
 	if err != nil {
 		return bad(err)
 	}

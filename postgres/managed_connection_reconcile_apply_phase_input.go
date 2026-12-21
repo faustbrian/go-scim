@@ -29,16 +29,20 @@ type managedReconcileApplyInput struct {
 	Mappings      []byte
 	At            time.Time
 	Authority     managedCreateAuthority
-	Group         *managedReconcileGroupApplyInput `json:",omitempty"`
+	Group         *managedReconcileGroupApplyInput  `json:",omitempty"`
+	GroupRepair   *managedReconcileGroupRepairInput `json:",omitempty"`
 }
 
 func (*managedReconcileApplyPhase) Descriptor() kernel.ContributorDescriptor {
 	return managedReconcileApplyRegistration().Contributor
 }
-func (*managedReconcileApplyPhase) FeatureOperations() []identity.FeatureOperation {
-	return []identity.FeatureOperation{managedReconcileApplyRegistration().Operation}
+func (p *managedReconcileApplyPhase) FeatureOperations() []identity.FeatureOperation {
+	return []identity.FeatureOperation{p.registration().Operation}
 }
-func (*managedReconcileApplyPhase) registration() kernel.FeatureRegistration {
+func (p *managedReconcileApplyPhase) registration() kernel.FeatureRegistration {
+	if p.groupRepair != nil {
+		return kernel.SCIMManagedReconcileGroupAddRegistration()
+	}
 	return managedReconcileApplyRegistration()
 }
 
@@ -97,7 +101,9 @@ func (p *managedReconcileApplyPhase) PrepareRequestKey(ctx context.Context, b ke
 	if !x.At.Before(x.Previous.Expiry) || x.Previous.ProvisioningEpoch != x.Authority.ProvisioningEpoch || x.Previous.OrganizationCredentialVersion != x.Authority.Organization.CredentialVersion {
 		return nil, identity.ForbiddenError{}
 	}
-	if p.groupWithdrawal == nil {
+	if p.groupRepair != nil {
+		x.GroupRepair, err = p.selectOriginalGroupRepair(ctx, x, source)
+	} else if p.groupWithdrawal == nil {
 		x.Child, err = p.selectOriginalWithdrawal(ctx, x, source)
 	} else {
 		x.Group, err = p.selectOriginalGroupWithdrawal(ctx, x, source)

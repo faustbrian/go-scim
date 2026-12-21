@@ -9,13 +9,13 @@ require (
 	github.com/faustbrian/go-authentication/v3 v3.0.1-0.20261130081348-ffad6255d76c
 	github.com/faustbrian/go-authorization/v3 v3.1.0
 	github.com/faustbrian/go-clock v1.2.1
-	github.com/faustbrian/go-identity v0.0.0-20261221072034-9f130ea2cfc7
-	github.com/faustbrian/go-identity/postgres v0.0.0-20261221074129-0abfc1523ce4
+	github.com/faustbrian/go-identity v0.0.0-20261221085729-6bfcd49173e0
+	github.com/faustbrian/go-identity/postgres v0.0.0-20261221100412-17f5ba9a6e41
 	github.com/faustbrian/go-identity/session v0.0.0-20261220073837-51a21f851e5c
 	github.com/faustbrian/go-identity/session/postgres v0.0.0-20261215182704-c6a88494a956
 	github.com/faustbrian/go-migrations/v3 v3.2.2
 	github.com/faustbrian/go-organization v0.0.0-20261221063641-a7ee8649b002
-	github.com/faustbrian/go-organization/postgres v0.0.0-20261221074149-d6508106c412
+	github.com/faustbrian/go-organization/postgres v0.0.0-20261221101109-88fa8150e6a8
 	github.com/faustbrian/go-postgres v1.1.1-0.20260912090843-61261695bcc7
 	github.com/faustbrian/go-scim v0.0.0-20261221065145-0c3f0804d6d9
 	github.com/faustbrian/go-scim/organization v0.0.0-20261220063108-be418ef769e3

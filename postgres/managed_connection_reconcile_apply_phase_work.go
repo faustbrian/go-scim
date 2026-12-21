@@ -197,7 +197,7 @@ func (p *managedReconcileApplyPhase) requireOriginalDisclosureAuthority(ctx cont
 	if current.Organization.Version == original.Organization.Version {
 		return nil
 	}
-	if p.input.Group != nil {
+	if p.input.Group != nil || p.input.GroupRepair != nil {
 		// The SSO team-source child does not advance this organization epoch.
 		// An unrelated owner change cannot be adopted by a Group retry.
 		return identity.ForbiddenError{}

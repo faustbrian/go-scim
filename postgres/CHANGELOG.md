@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select one mapped Group source add/repair through a distinct protected
+  original and the existing registered SSO child. Reject an in-sync source,
+  retain exact generation/batch/checkpoint through unknown recovery and preserve
+  local/different-source grants, User continuation and Group withdrawals.
+
 - Select one exact mapped Group source withdrawal through the existing keyed
   parent preparation and injected SSO generation-bound contributor. Preserve
   the original generation/batch/child/checkpoint and recover unknown outcomes
