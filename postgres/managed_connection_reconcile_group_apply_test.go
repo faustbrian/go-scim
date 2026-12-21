@@ -19,6 +19,45 @@ func (*groupApplyTestContributor) ApplyDirectoryDelta(context.Context, sso.Direc
 	return sso.DirectoryApplyResult{}, nil
 }
 
+func TestManagedReconcileGroupContributorKindsPreserveSelection(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		contributor sso.DirectorySyncContributor
+		allowed     bool
+	}{
+		{"nil interface", nil, false},
+		{"typed nil pointer", (*groupApplyTestContributor)(nil), false},
+		{"native pointer", &groupApplyTestContributor{}, true},
+		{"value contributor", struct{ *groupApplyTestContributor }{&groupApplyTestContributor{}}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			mapping, config := groupApplyPolicyFixture(t)
+			config.Contributor = test.contributor
+			withdrawal, err := newManagedReconcileGroupApplyPolicy(mapping, config)
+			if test.allowed {
+				if err != nil || withdrawal == nil {
+					t.Fatal("withdrawal rejected supported contributor", err)
+				}
+			} else if err == nil || withdrawal != nil {
+				t.Fatal("withdrawal changed contributor admission", err)
+			}
+			repair := ManagedConnectionGroupRepairConfig(config)
+			repair.Batch.Deltas[0], err = sso.NewDirectoryGroupMembershipDelta(identity.CommandID(managedConnectionCursorTestID(7)), mapping.Groups[0].GroupID, mapping.Members[0].MemberID, sso.DirectoryMembershipAdd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			selected, err := newManagedReconcileGroupRepairPolicy(mapping, repair)
+			if test.allowed {
+				if err != nil || selected == nil {
+					t.Fatal("repair rejected supported contributor", err)
+				}
+			} else if err == nil || selected != nil {
+				t.Fatal("repair changed contributor admission", err)
+			}
+		})
+	}
+}
+
 func TestManagedReconcileGroupApplySourceRequiresActiveExactUser(t *testing.T) {
 	mapping, config := groupApplyPolicyFixture(t)
 	policy, err := newManagedReconcileGroupApplyPolicy(mapping, config)

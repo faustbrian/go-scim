@@ -232,10 +232,6 @@ func (p *bulkAdmissionPhase) validAllocation(input bulkPreparedInput, command id
 	return true
 }
 
-func bulkCreatesGroup(child scim.BulkOperation) bool {
-	return child.Method == "POST" && child.Target.ResourceType == "Group"
-}
-
 func bulkCreatesResource(child scim.BulkOperation) bool {
 	return child.Method == "POST" && (child.Target.ResourceType == "Group" || child.Target.ResourceType == "User")
 }

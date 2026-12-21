@@ -42,10 +42,6 @@ type managedReconcilePhase struct {
 // Prepare current authority and request-key intent without loading the current
 // connection version, cursor position or resource projection. Original keyed
 // input must be recovered by the existing coordinator before those fresh reads.
-func (s *ManagedConnectionService) prepareManagedReconcileCookieCall(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
-	return s.prepareManagedReconcileCookieCallGroup(ctx, request, cookie, nil)
-}
-
 func (s *ManagedConnectionService) prepareManagedReconcileCookieCallGroup(ctx context.Context, request managedReconcileRequest, cookie *managedCookieAuthority, group *managedReconcileGroupPolicy) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 	bad := func(err error) (*managedReconcilePhase, kernel.RequestKeyScope, identity.RequestIntent, error) {
 		return nil, kernel.RequestKeyScope{}, identity.RequestIntent{}, err

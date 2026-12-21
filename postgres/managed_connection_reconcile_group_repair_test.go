@@ -17,8 +17,7 @@ func groupRepairPolicyFixture(t *testing.T) *managedReconcileGroupRepairPolicy {
 	t.Helper()
 	mapping, previous := groupApplyPolicyFixture(t)
 	previous.Batch.Deltas[0], _ = sso.NewDirectoryGroupMembershipDelta(identity.CommandID(managedConnectionCursorTestID(7)), mapping.Groups[0].GroupID, mapping.Members[0].MemberID, sso.DirectoryMembershipAdd)
-	policy, err := newManagedReconcileGroupRepairPolicy(mapping, ManagedConnectionGroupRepairConfig{
-		GenerationID: previous.GenerationID, Batch: previous.Batch, Contributor: previous.Contributor})
+	policy, err := newManagedReconcileGroupRepairPolicy(mapping, ManagedConnectionGroupRepairConfig(previous))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +70,7 @@ func TestManagedReconcileGroupRepairRetainsAddWithoutReinterpretingWithdrawal(t 
 	}
 	_, withdrawal := groupApplyPolicyFixture(t)
 	mapping, _ := groupApplyPolicyFixture(t)
-	if selected, err := newManagedReconcileGroupRepairPolicy(mapping, ManagedConnectionGroupRepairConfig{GenerationID: withdrawal.GenerationID, Batch: withdrawal.Batch, Contributor: withdrawal.Contributor}); err == nil || selected != nil {
+	if selected, err := newManagedReconcileGroupRepairPolicy(mapping, ManagedConnectionGroupRepairConfig(withdrawal)); err == nil || selected != nil {
 		t.Fatal("withdrawal was admitted as repair")
 	}
 	legacy, err := newManagedReconcileGroupApplyPolicy(mapping, withdrawal)
