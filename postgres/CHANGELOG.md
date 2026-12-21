@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Adapt the root `ConnectionService` to the existing native connection owners
+  with request-bound administrator authentication and separately selected
+  cookie reconciliation. Preserve original command, retry and reveal-once
+  semantics without adding storage or a new HTTP endpoint.
+
 - Select fixed title/userType and address-aware Bulk with
   `BulkService.WithUserEmployment()`. Fresh requests retain Schema5 in the
   existing preparation owner; original Schema1/2/3/4 execution and results stay
