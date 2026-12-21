@@ -36,6 +36,11 @@ and unknown outcomes; zero is invalid. The optional native adapter selects
 individual managed bearer revocation without deleting the connection or its
 directory contributions; see [managed provisioning](postgres/README.md#managed-connection-provisioning).
 
+The closed [connection lifecycle](docs/connection-service.md) exposes all eight
+typed administrative operations through `ConnectionService`. Its opt-in native
+adapter binds current request authentication and preserves existing operation
+owners; cookie reconciliation requires a separate explicit selection.
+
 `ConnectionUpdateResult` contains only the original redacted connection
 successor. The native adapter's keyed `ConnectionUpdate` can enable or disable
 the optional `displayName` mapping for subsequent provisioning with the same

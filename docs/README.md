@@ -8,6 +8,8 @@ native provisioning and full SCIM qualification remain unfinished.
 
 ## Complete documentation map
 
+- [Closed managed connection lifecycle](connection-service.md)
+
 - [Goal: SCIM Users protocol-service profile](goal.md) — `docs/goal.md`
 - [Users profile decisions and limits](users-profile.md) — `docs/users-profile.md`
 - [Groups profile decisions and limits](groups-profile.md) — `docs/groups-profile.md`

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the closed eight-operation `ConnectionService` contract with typed
+  connection lifecycle requests/results and reveal-once credential custody.
+
 - Add the explicit fixed `BulkUserEmploymentV1` core for title/userType alongside
   addresses. Retain the original and address-only parser/execution profiles.
 
