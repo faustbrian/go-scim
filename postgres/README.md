@@ -1345,6 +1345,17 @@ and final checks require the exact User mapping and explicit stored
 with the role selector. Omitting it preserves the ordinary removal behavior;
 the field itself grants no source, membership or mutation authority.
 
+Sources usually keep a deactivated or deleted User in its Groups. To withdraw
+the ordinary Group contribution of such a User, append
+`DirectoryGroupInactiveUserWithdrawalField(edge)` for the removal edge
+(`Present: false`) to the original sealed command. The native Apply and final
+checks then require the live Group to still list the exact User, the exact
+User mapping, and a live User with an explicitly stored `active: false` or a
+retained tombstone, under the existing connection lock. A missing or null
+`active` attribute, an absent edge, a Group tombstone or a reactivated User
+denies. Never combine this selector with the active or role selectors; it
+grants no source, membership or mutation authority.
+
 To continue a mixed batch after role Work commits, install the organization's
 role successor migration and record the transition in that original Work.
 `AdvanceDirectorySourceAfterRoleCommit` then preserves the original SCIM

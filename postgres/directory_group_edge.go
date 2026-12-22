@@ -102,9 +102,11 @@ func (s *GroupsService) RequireDirectoryGroupEdge(ctx context.Context, w kernel.
 // fence, the owner must compare command to its retained original command first.
 // Removal permits retained User/Group tombstones unless the original command
 // selects DirectoryGroupActiveWithdrawalField, which requires an explicitly
-// active live User. Both profiles require the exact known User-to-identity
-// mapping and known Group. Missing, malformed or changed state denies and must
-// roll back all provisional effects.
+// active live User. DirectoryGroupInactiveUserWithdrawalField instead requires
+// the live Group to still list the User, and the User to be live with an
+// explicit active=false or a retained tombstone. Every profile requires the
+// exact known User-to-identity mapping and known Group. Missing, malformed or
+// changed state denies and must roll back all provisional effects.
 func (s *GroupsService) RequireDirectoryGroupEdgeAtCommit(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, edge DirectoryGroupEdge) error {
 	if err := s.RequireDirectorySourceAtCommit(ctx, w, owner, command, observation); err != nil {
 		return err
@@ -149,6 +151,10 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	if err != nil {
 		return err
 	}
+	inactiveWithdrawal, err := directoryGroupInactiveUserWithdrawalSelected(spec.Fields, edge, role)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.native.config().MaximumDuration)
 	defer cancel()
 	// RequireDirectorySource has acquired scim.connections FOR UPDATE, the
@@ -167,7 +173,7 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	}
 	rows.Close()
 	defer clear(groupWire)
-	if groupDeleted && (edge.Present || !bytes.Equal(groupWire, []byte("null"))) {
+	if groupDeleted && (edge.Present || inactiveWithdrawal || !bytes.Equal(groupWire, []byte("null"))) {
 		return identity.ForbiddenError{}
 	}
 	if !groupDeleted {
@@ -176,7 +182,8 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 			return err
 		}
 		present, err := directoryGroupEdgePresent(group, edge.UserID, s.native.config().BaseURL)
-		if err != nil || present != edge.Present {
+		// The inactive-User profile withdraws an edge the Group still lists.
+		if err != nil || present != (edge.Present || inactiveWithdrawal) {
 			return identity.ForbiddenError{}
 		}
 	}
@@ -205,7 +212,13 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 		if err != nil {
 			return err
 		}
-		if activeWithdrawal {
+		if inactiveWithdrawal {
+			// A missing or null attribute does not prove deactivation.
+			active, ok := user.Attributes["active"].(bool)
+			if !ok || active {
+				return identity.ForbiddenError{}
+			}
+		} else if activeWithdrawal {
 			// The opt-in profile requires positive persisted activity, unlike
 			// ordinary role additions' legacy missing-attribute default.
 			active, ok := user.Attributes["active"].(bool)
