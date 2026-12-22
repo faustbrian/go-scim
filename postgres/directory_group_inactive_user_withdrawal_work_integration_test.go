@@ -19,7 +19,7 @@ func TestDirectoryGroupInactiveUserWithdrawalNativeWork(t *testing.T) {
 		"selected active", "selected missing", "selected null", "selected unknown user",
 		"selected absent", "selected group tombstone", "selected present",
 		"selected wrong edge", "selected wrong kind", "selected malformed", "selected foreign scope",
-		"active marker", "role marker",
+		"active marker", "role marker", "role inactive marker",
 		"late active", "late missing", "late absent",
 		"default inactive", "default tombstone",
 	} {
@@ -27,7 +27,9 @@ func TestDirectoryGroupInactiveUserWithdrawalNativeWork(t *testing.T) {
 			f, groups := nativeGroupsFixture(t)
 			user := createNativeNamed(t, f, "InactiveWithdrawalUser", "Withdrawal User")
 			members := `,"members":[{"value":"` + user + `","type":"User"}]`
-			if mode == "selected absent" {
+			// With an absent edge the default removal would commit, so the
+			// foreign role marker proves its own refusal.
+			if mode == "selected absent" || mode == "role inactive marker" {
 				members = ""
 			}
 			group, err := groups.Execute(f.ctx, groupRequest(f, scim.GroupCreate, "", "", "inactive-withdrawal-group", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"displayName":"Withdrawal Group"`+members+`}`))
@@ -39,7 +41,7 @@ func TestDirectoryGroupInactiveUserWithdrawalNativeWork(t *testing.T) {
 			switch {
 			case strings.HasPrefix(mode, "late "), mode == "selected absent", mode == "selected group tombstone", mode == "selected present",
 				mode == "selected wrong edge", mode == "selected wrong kind", mode == "selected malformed", mode == "selected foreign scope",
-				mode == "active marker", mode == "role marker":
+				mode == "active marker", mode == "role marker", mode == "role inactive marker":
 				state = "inactive"
 			}
 			if _, err := f.pool.Raw().Exec(f.ctx, directoryGroupActiveWithdrawalUserSQL(state), user); err != nil {
@@ -94,6 +96,8 @@ func TestDirectoryGroupInactiveUserWithdrawalNativeWork(t *testing.T) {
 					active := marker
 					active.Name = "scim.directory-group-active-withdrawal"
 					fields = append(fields, active)
+				case "role inactive marker":
+					marker.Name = "scim.directory-group-role-inactive-user-withdrawal"
 				case "role marker":
 					role := marker
 					role.Name = "scim.directory-group-role-active-withdrawal"

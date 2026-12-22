@@ -45,7 +45,9 @@ func TestDirectoryGroupRoleInactiveUserWithdrawalNativeWork(t *testing.T) {
 
 func verifyDirectoryGroupRoleInactiveUserWithdrawal(t *testing.T, f *nativeFixture, owner *directoryGroupRoleWorkOwner, coordinator *kernel.Coordinator, registry *kernel.ContributorRegistry, mode string) {
 	t.Helper()
-	if mode == "selected absent" {
+	// With an absent edge the default removal would commit, so the foreign
+	// ordinary marker proves its own refusal.
+	if mode == "selected absent" || mode == "ordinary marker" {
 		group, err := owner.groups.Execute(f.ctx, groupRequest(f, scim.GroupGet, owner.edge.GroupID, "", "", ""))
 		if err != nil {
 			t.Fatal(err)
