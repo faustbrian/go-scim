@@ -112,7 +112,16 @@ Only its actual committed receipt/checkpoint permits `Update: 1`; a prepared
 parent is not successful application. Retry an unknown outcome with the same
 key, selector, mapping, generation and batch. Local/different-source grants and
 User/withdrawal profiles stay unchanged. No general Group CRUD, scan,
-continuation, new migration or HTTP mounting is selected by this constructor.
+new migration or HTTP mounting is selected by this constructor.
+
+A next Group page is a new selection in the same generation: its own one-Group
+mapping, an Add batch whose predecessor is the previous page's committed
+checkpoint, and a new key. An earlier page's retry after a later page advanced
+the generation returns its exact original result only when its contributor
+comes from SSO `ForGenerationWithRetainedGroupReplay`; the ordinary
+`ForGeneration` contributor refuses it and no success is disclosed. While the
+generation has a pending batch, that retry is refused too; it is retryable with
+the same key and selector once the pending batch settles, not a failed page.
 
 `ManagedConnectionDeletionMigrationSource` prepares optional deletion storage;
 it does not activate an administrator operation. Apply its unused, increasing
