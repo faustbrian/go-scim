@@ -7,8 +7,24 @@ import (
 )
 
 const (
-	directoryGroupInactiveUserWithdrawalFieldName     = "scim.directory-group-inactive-user-withdrawal"
-	directoryGroupRoleInactiveUserWithdrawalFieldName = "scim.directory-group-role-inactive-user-withdrawal"
+	directoryGroupInactiveUserWithdrawalFieldName           = "scim.directory-group-inactive-user-withdrawal"
+	directoryGroupRoleInactiveUserWithdrawalFieldName       = "scim.directory-group-role-inactive-user-withdrawal"
+	directoryGroupAbsentInactiveUserWithdrawalFieldName     = "scim.directory-group-absent-inactive-user-withdrawal"
+	directoryGroupRoleAbsentInactiveUserWithdrawalFieldName = "scim.directory-group-role-absent-inactive-user-withdrawal"
+)
+
+// directoryGroupInactiveUserProfile is the inactive-User withdrawal profile an
+// original command selected, if any.
+type directoryGroupInactiveUserProfile uint8
+
+const (
+	directoryGroupNoInactiveUserProfile directoryGroupInactiveUserProfile = iota
+	// directoryGroupListedInactiveUserProfile requires the live Group to still
+	// list the inactive or tombstoned User.
+	directoryGroupListedInactiveUserProfile
+	// directoryGroupAbsentInactiveUserProfile requires the edge to be absent,
+	// with the same inactive or tombstoned User.
+	directoryGroupAbsentInactiveUserProfile
 )
 
 // DirectoryGroupInactiveUserWithdrawalField selects an exact ordinary Group
@@ -19,7 +35,7 @@ const (
 // and noncanonical IDs return Forbidden. Retain the returned detached field in
 // the original command alongside the source and edge fields. It grants no
 // authority and performs no IO. It cannot be combined with an active-User
-// selector or select a role withdrawal; use
+// selector, another inactive-User selector, or select a role withdrawal; use
 // DirectoryGroupRoleInactiveUserWithdrawalField for that profile.
 func DirectoryGroupInactiveUserWithdrawalField(edge DirectoryGroupEdge) (identity.FeatureField, error) {
 	return directoryGroupInactiveUserWithdrawalField(edge, directoryGroupInactiveUserWithdrawalFieldName)
@@ -29,9 +45,35 @@ func DirectoryGroupInactiveUserWithdrawalField(edge DirectoryGroupEdge) (identit
 // counterpart of DirectoryGroupInactiveUserWithdrawalField for
 // LockDirectoryGroupRole and RequireDirectoryGroupRoleAtCommit. It requires
 // the same listed edge and inactive or tombstoned User, and it cannot be
-// combined with an active-User selector or select an ordinary withdrawal.
+// combined with an active-User selector, another inactive-User selector, or
+// select an ordinary withdrawal.
 func DirectoryGroupRoleInactiveUserWithdrawalField(edge DirectoryGroupEdge) (identity.FeatureField, error) {
 	return directoryGroupInactiveUserWithdrawalField(edge, directoryGroupRoleInactiveUserWithdrawalFieldName)
+}
+
+// DirectoryGroupAbsentInactiveUserWithdrawalField selects an exact ordinary
+// Group withdrawal whose direct edge is absent (the live Group no longer lists
+// the User, or the Group is a retained tombstone) and whose User is live and
+// explicitly active=false, or a retained tombstone. Many sources remove a
+// deactivated or deleted User from its Groups as well. Pass the removal edge
+// (Present: false); present edges and noncanonical IDs return Forbidden.
+// Retain the returned detached field in the original command alongside the
+// source and edge fields. It grants no authority and performs no IO. It cannot
+// be combined with an active-User selector, another inactive-User selector, or
+// select a role withdrawal; use DirectoryGroupRoleAbsentInactiveUserWithdrawalField
+// for that profile.
+func DirectoryGroupAbsentInactiveUserWithdrawalField(edge DirectoryGroupEdge) (identity.FeatureField, error) {
+	return directoryGroupInactiveUserWithdrawalField(edge, directoryGroupAbsentInactiveUserWithdrawalFieldName)
+}
+
+// DirectoryGroupRoleAbsentInactiveUserWithdrawalField is the role-bearing
+// counterpart of DirectoryGroupAbsentInactiveUserWithdrawalField for
+// LockDirectoryGroupRole and RequireDirectoryGroupRoleAtCommit. It requires
+// the same absent edge and inactive or tombstoned User, and it cannot be
+// combined with an active-User selector, another inactive-User selector, or
+// select an ordinary withdrawal.
+func DirectoryGroupRoleAbsentInactiveUserWithdrawalField(edge DirectoryGroupEdge) (identity.FeatureField, error) {
+	return directoryGroupInactiveUserWithdrawalField(edge, directoryGroupRoleAbsentInactiveUserWithdrawalFieldName)
 }
 
 func directoryGroupInactiveUserWithdrawalField(edge DirectoryGroupEdge, name string) (identity.FeatureField, error) {
@@ -46,35 +88,45 @@ func directoryGroupInactiveUserWithdrawalField(edge DirectoryGroupEdge, name str
 	return field, nil
 }
 
-func directoryGroupInactiveUserWithdrawalSelected(fields []identity.FeatureField, edge DirectoryGroupEdge, role bool) (bool, error) {
-	name, foreign := directoryGroupInactiveUserWithdrawalFieldName, directoryGroupRoleInactiveUserWithdrawalFieldName
+// directoryGroupInactiveUserWithdrawalSelected returns the one inactive-User
+// profile the fields select for this path. The other path's markers, more than
+// one inactive-User marker, and any active-User marker beside a selection are
+// Forbidden.
+func directoryGroupInactiveUserWithdrawalSelected(fields []identity.FeatureField, edge DirectoryGroupEdge, role bool) (directoryGroupInactiveUserProfile, error) {
+	listed, absent := directoryGroupInactiveUserWithdrawalFieldName, directoryGroupAbsentInactiveUserWithdrawalFieldName
+	foreignListed, foreignAbsent := directoryGroupRoleInactiveUserWithdrawalFieldName, directoryGroupRoleAbsentInactiveUserWithdrawalFieldName
 	if role {
-		name, foreign = foreign, name
+		listed, absent, foreignListed, foreignAbsent = foreignListed, foreignAbsent, listed, absent
 	}
-	selected := false
+	selected := directoryGroupNoInactiveUserProfile
 	for _, field := range fields {
-		if field.Name == foreign {
-			return false, identity.ForbiddenError{}
-		}
-		if field.Name != name {
+		var profile directoryGroupInactiveUserProfile
+		switch field.Name {
+		case foreignListed, foreignAbsent:
+			return directoryGroupNoInactiveUserProfile, identity.ForbiddenError{}
+		case listed:
+			profile = directoryGroupListedInactiveUserProfile
+		case absent:
+			profile = directoryGroupAbsentInactiveUserProfile
+		default:
 			continue
 		}
-		if selected {
-			return false, identity.ForbiddenError{}
+		if selected != directoryGroupNoInactiveUserProfile {
+			return directoryGroupNoInactiveUserProfile, identity.ForbiddenError{}
 		}
-		expected, err := directoryGroupInactiveUserWithdrawalField(edge, name)
+		expected, err := directoryGroupInactiveUserWithdrawalField(edge, field.Name)
 		if err != nil || field.Value.Kind != identity.FeatureBytes || !bytes.Equal(field.Value.Bytes, expected.Value.Bytes) {
-			return false, identity.ForbiddenError{}
+			return directoryGroupNoInactiveUserProfile, identity.ForbiddenError{}
 		}
-		selected = true
+		selected = profile
 	}
-	if !selected {
-		return false, nil
+	if selected == directoryGroupNoInactiveUserProfile {
+		return selected, nil
 	}
 	for _, field := range fields {
 		if field.Name == directoryGroupActiveWithdrawalFieldName || field.Name == directoryGroupRoleActiveWithdrawalFieldName {
-			return false, identity.ForbiddenError{}
+			return directoryGroupNoInactiveUserProfile, identity.ForbiddenError{}
 		}
 	}
-	return true, nil
+	return selected, nil
 }
