@@ -104,7 +104,7 @@ func (x managedReconcileWithdrawalInput) membershipUpdate() (organizationpg.Dire
 	}, organizationpg.ManagedSCIMReconcileWithdrawalCustody{
 		ParentCommandID: x.ParentID, ChildCommandID: x.CommandID, ProjectionCommandID: x.ProjectionCommand,
 		ParentFingerprint: x.ParentFingerprint, SourceAuthority: sha256.Sum256(wire), MappingDigest: sha256.Sum256(x.Mappings), ProjectionDigest: x.ProjectionDigest,
-		ConnectionVersion: x.ConnectionVersion, ResourceGeneration: uint64(x.Generation), Deleted: x.Deleted, Inactive: !x.Deleted, Administrator: x.Authority.Organization,
+		ConnectionVersion: x.ConnectionVersion, ResourceGeneration: uint64(x.Generation), Deleted: x.Deleted, Inactive: !x.Deleted, Administrator: x.Authority.Organization, // #nosec G115 -- validate rejects Generation < 1.
 	})
 }
 
