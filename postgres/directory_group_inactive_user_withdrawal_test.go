@@ -1,6 +1,7 @@
 package scimpostgres
 
 import (
+	"bytes"
 	"testing"
 
 	identity "github.com/faustbrian/go-identity"
@@ -56,7 +57,27 @@ func TestDirectoryGroupInactiveUserWithdrawalFieldBindsExactRemovalEdge(t *testi
 		}
 	}
 	if selected, err := directoryGroupInactiveUserWithdrawalSelected([]identity.FeatureField{marker}, edge, true); err == nil || selected {
-		t.Fatal("inactive-User selector acquired a role profile")
+		t.Fatal("ordinary inactive-User selector acquired the role profile")
+	}
+	roleMarker, err := DirectoryGroupRoleInactiveUserWithdrawalField(edge)
+	if err != nil || roleMarker.Name != "scim.directory-group-role-inactive-user-withdrawal" || len(roleMarker.Value.Bytes) != 32 || !bytes.Equal(roleMarker.Value.Bytes, marker.Value.Bytes) {
+		t.Fatal("removal edge did not produce the role selector", err)
+	}
+	if selected, err := directoryGroupInactiveUserWithdrawalSelected([]identity.FeatureField{roleMarker}, edge, true); err != nil || !selected {
+		t.Fatal("exact role inactive-User withdrawal was not selected", err)
+	}
+	for _, fields := range [][]identity.FeatureField{{roleMarker}, {marker, roleMarker}} {
+		if selected, err := directoryGroupInactiveUserWithdrawalSelected(fields, edge, false); err == nil || selected {
+			t.Fatal("role or mixed selector acquired the ordinary profile")
+		}
+	}
+	for _, fields := range [][]identity.FeatureField{{roleMarker, roleMarker}, {roleMarker, role}, {roleMarker, active}, {roleMarker, marker}} {
+		if selected, err := directoryGroupInactiveUserWithdrawalSelected(fields, edge, true); err == nil || selected {
+			t.Fatal("duplicate or combined selector acquired the role inactive-User profile")
+		}
+	}
+	if field, err := DirectoryGroupRoleInactiveUserWithdrawalField(DirectoryGroupEdge{GroupID: edge.GroupID, UserID: edge.UserID, Present: true}); err == nil || field.Name != "" {
+		t.Fatal("present edge acquired a role inactive-User selector")
 	}
 	present := edge
 	present.Present = true

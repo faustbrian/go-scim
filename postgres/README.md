@@ -1196,8 +1196,10 @@ to the child. Use `RequireDirectoryGroupEdge` and
 They retain the same original source authority and connection writer lock,
 require a known scoped Group and User, and require the stored User projection
 to identify the child target. Adds require an exact live edge; withdrawals
-accept explicit absence or a retained Group tombstone. The API does not
-traverse nested groups or write a membership or cursor.
+accept explicit absence or a retained Group tombstone, or, with the
+inactive-User selectors described under the discovered withdrawal profiles
+below, an edge the Group still lists to an inactive or tombstoned User. The
+API does not traverse nested groups or write a membership or cursor.
 
 The User deprovisioning child instead binds `DirectoryUserDeprovisionEvidence`
 and uses `RequireDirectoryUserDeprovision` and its final check. A live User
@@ -1353,8 +1355,11 @@ checks then require the live Group to still list the exact User, the exact
 User mapping, and a live User with an explicitly stored `active: false` or a
 retained tombstone, under the existing connection lock. A missing or null
 `active` attribute, an absent edge, a Group tombstone or a reactivated User
-denies. Never combine this selector with the active or role selectors; it
-grants no source, membership or mutation authority.
+denies. For a role-bearing child, append
+`DirectoryGroupRoleInactiveUserWithdrawalField(edge)` instead; it applies the
+same checks in `LockDirectoryGroupRole` and `RequireDirectoryGroupRoleAtCommit`.
+Never combine an inactive-User selector with an active-User selector or the
+other path's selector; it grants no source, membership or mutation authority.
 
 To continue a mixed batch after role Work commits, install the organization's
 role successor migration and record the transition in that original Work.

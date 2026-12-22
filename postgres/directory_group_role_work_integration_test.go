@@ -85,6 +85,8 @@ func (p *directoryGroupRoleWorkOwner) ApplyFeature(ctx context.Context, w kernel
 		sql = `UPDATE organization.organizations SET state='archived',version=version+1 WHERE organization_id='organization-a' AND $1::text<>''`
 	case "deadline":
 		p.observation.admission.connection.AuthorityValidUntil = time.Now().Add(-time.Second)
+	case "user-active":
+		sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','true')::text,'UTF8') WHERE resource_id=$1`
 	case "user-inactive":
 		sql = `UPDATE scim.users SET resource=convert_to(jsonb_set(convert_from(resource,'UTF8')::jsonb,'{Attributes,active}','false')::text,'UTF8') WHERE resource_id=$1`
 	case "user-null":

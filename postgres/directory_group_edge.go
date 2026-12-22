@@ -15,7 +15,10 @@ import (
 // DirectoryGroupEdge selects one exact, direct SCIM Group-to-User resource
 // edge. IDs are canonical, case-sensitive resource IDs, not names, externalId
 // values or identity user IDs. Present=false requires a known Group whose edge
-// is absent (including a retained Group tombstone), never an unknown Group.
+// is absent (including a retained Group tombstone), never an unknown Group,
+// unless DirectoryGroupInactiveUserWithdrawalField or
+// DirectoryGroupRoleInactiveUserWithdrawalField is selected: then the live
+// Group must still list the inactive or tombstoned User.
 // This detached claim grants no permission and owns no resources.
 type DirectoryGroupEdge struct {
 	GroupID string

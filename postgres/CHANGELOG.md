@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Add `DirectoryGroupInactiveUserWithdrawalField`. It lets
-  `RequireDirectoryGroupEdge` and `RequireDirectoryGroupEdgeAtCommit` admit
-  the removal of an ordinary Group contribution while the Group still lists a
-  User that is explicitly inactive or a retained tombstone. Previously no
-  fence admitted that removal, so such a User kept the team grant.
+- Add `DirectoryGroupInactiveUserWithdrawalField` and
+  `DirectoryGroupRoleInactiveUserWithdrawalField`. They let the ordinary
+  (`RequireDirectoryGroupEdge`/`AtCommit`) and role (`LockDirectoryGroupRole`/
+  `RequireDirectoryGroupRoleAtCommit`) fences admit the removal of a Group
+  contribution while the Group still lists a User that is explicitly inactive
+  or a retained tombstone. Previously no fence admitted that removal, so such a
+  User kept the team grant or role.
 
 - Select one mapped Group source add/repair through a distinct protected
   original and the existing registered SSO child. Reject an in-sync source,
