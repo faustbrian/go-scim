@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add `DirectoryGroupAbsentInactiveUserWithdrawalField` and
+  `DirectoryGroupRoleAbsentInactiveUserWithdrawalField`. They let the ordinary
+  and role fences admit the removal of a Group contribution whose edge is
+  absent only while the User is explicitly inactive or a retained tombstone,
+  so a caller can withdraw the grant of a User the source both deactivated and
+  removed from the Group, and the withdrawal is refused if the User is
+  reactivated or re-added before commit. A command may select only one
+  inactive-User selector.
+
 - Add `DirectoryGroupInactiveUserWithdrawalField` and
   `DirectoryGroupRoleInactiveUserWithdrawalField`. They let the ordinary
   (`RequireDirectoryGroupEdge`/`AtCommit`) and role (`LockDirectoryGroupRole`/
