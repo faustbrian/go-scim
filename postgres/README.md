@@ -1370,6 +1370,17 @@ same checks in `LockDirectoryGroupRole` and `RequireDirectoryGroupRoleAtCommit`.
 Never combine an inactive-User selector with an active-User selector or the
 other path's selector; it grants no source, membership or mutation authority.
 
+Many sources also remove a deactivated or deleted User from its Groups. For
+that absent edge, append `DirectoryGroupAbsentInactiveUserWithdrawalField(edge)`
+(`Present: false`) instead, or `DirectoryGroupRoleAbsentInactiveUserWithdrawalField(edge)`
+for a role-bearing child. The Apply and final checks then require the edge to
+be absent (a retained Group tombstone counts as absent), the exact User
+mapping, and a live User with an explicitly stored `active: false` or a
+retained tombstone, under the existing connection lock. A listed edge, a
+missing or null `active` attribute, or a reactivated User denies. A command
+selects at most one inactive-User selector; the listed and absent profiles,
+the active-User selectors and the other path's selectors exclude each other.
+
 To continue a mixed batch after role Work commits, install the organization's
 role successor migration and record the transition in that original Work.
 `AdvanceDirectorySourceAfterRoleCommit` then preserves the original SCIM

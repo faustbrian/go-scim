@@ -18,7 +18,10 @@ import (
 // is absent (including a retained Group tombstone), never an unknown Group,
 // unless DirectoryGroupInactiveUserWithdrawalField or
 // DirectoryGroupRoleInactiveUserWithdrawalField is selected: then the live
-// Group must still list the inactive or tombstoned User.
+// Group must still list the inactive or tombstoned User. The absent-edge
+// counterparts, DirectoryGroupAbsentInactiveUserWithdrawalField and
+// DirectoryGroupRoleAbsentInactiveUserWithdrawalField, keep the absent edge
+// and also require that User state.
 // This detached claim grants no permission and owns no resources.
 type DirectoryGroupEdge struct {
 	GroupID string
@@ -107,7 +110,10 @@ func (s *GroupsService) RequireDirectoryGroupEdge(ctx context.Context, w kernel.
 // selects DirectoryGroupActiveWithdrawalField, which requires an explicitly
 // active live User. DirectoryGroupInactiveUserWithdrawalField instead requires
 // the live Group to still list the User, and the User to be live with an
-// explicit active=false or a retained tombstone. Every profile requires the
+// explicit active=false or a retained tombstone.
+// DirectoryGroupAbsentInactiveUserWithdrawalField requires the same User state
+// with an absent edge (a retained Group tombstone included). Every profile
+// requires the
 // exact known User-to-identity mapping and known Group. Missing, malformed or
 // changed state denies and must roll back all provisional effects.
 func (s *GroupsService) RequireDirectoryGroupEdgeAtCommit(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor, command identity.Command, observation DirectorySourceObservation, edge DirectoryGroupEdge) error {
@@ -154,10 +160,12 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	if err != nil {
 		return err
 	}
-	inactiveWithdrawal, err := directoryGroupInactiveUserWithdrawalSelected(spec.Fields, edge, role)
+	inactiveProfile, err := directoryGroupInactiveUserWithdrawalSelected(spec.Fields, edge, role)
 	if err != nil {
 		return err
 	}
+	inactiveWithdrawal := inactiveProfile != directoryGroupNoInactiveUserProfile
+	listedInactiveWithdrawal := inactiveProfile == directoryGroupListedInactiveUserProfile
 	ctx, cancel := context.WithTimeout(ctx, s.native.config().MaximumDuration)
 	defer cancel()
 	// RequireDirectorySource has acquired scim.connections FOR UPDATE, the
@@ -176,7 +184,7 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 	}
 	rows.Close()
 	defer clear(groupWire)
-	if groupDeleted && (edge.Present || inactiveWithdrawal || !bytes.Equal(groupWire, []byte("null"))) {
+	if groupDeleted && (edge.Present || listedInactiveWithdrawal || !bytes.Equal(groupWire, []byte("null"))) {
 		return identity.ForbiddenError{}
 	}
 	if !groupDeleted {
@@ -185,8 +193,9 @@ func (s *GroupsService) requireDirectoryGroupEdgeWithProfile(ctx context.Context
 			return err
 		}
 		present, err := directoryGroupEdgePresent(group, edge.UserID, s.native.config().BaseURL)
-		// The inactive-User profile withdraws an edge the Group still lists.
-		if err != nil || present != (edge.Present || inactiveWithdrawal) {
+		// The listed inactive-User profile withdraws an edge the Group still
+		// lists; every other removal profile requires an absent edge.
+		if err != nil || present != (edge.Present || listedInactiveWithdrawal) {
 			return identity.ForbiddenError{}
 		}
 	}

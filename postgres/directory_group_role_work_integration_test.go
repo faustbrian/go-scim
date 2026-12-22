@@ -95,6 +95,8 @@ func (p *directoryGroupRoleWorkOwner) ApplyFeature(ctx context.Context, w kernel
 		sql = `UPDATE scim.users SET resource=convert_to((convert_from(resource,'UTF8')::jsonb #- '{Attributes,active}')::text,'UTF8') WHERE resource_id=$1`
 	case "user-tombstone":
 		sql = `UPDATE scim.users SET resource=convert_to('null','UTF8'),deleted_at=clock_timestamp(),generation=generation+1 WHERE resource_id=$1`
+	case "user-listed":
+		sql = directoryGroupRelistUserSQL(p.groups.native.config().BaseURL, p.edge.GroupID)
 	}
 	if sql != "" {
 		target := p.edge.GroupID
