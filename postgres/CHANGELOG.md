@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pin go-identity/postgres at 7ed1c23b, which adds
+  `Coordinator.TerminalReplayError`. No behaviour change here.
+
 - Add `DirectoryGroupAbsentInactiveUserWithdrawalField` and
   `DirectoryGroupRoleAbsentInactiveUserWithdrawalField`. They let the ordinary
   and role fences admit the removal of a Group contribution whose edge is
