@@ -145,6 +145,24 @@ func (s *GroupsService) ObserveDirectorySource(ctx context.Context, scope scim.S
 	return s.native.observeDirectorySource(ctx, scope, time.Now().UTC())
 }
 
+// directorySourceWindow returns the read start and deadline of a source
+// observation: at most 20 seconds after start, and no later than the
+// organization authority or the credential. Both are truncated to
+// microseconds, the precision PostgreSQL stores, so a deadline that a
+// consumer persists and later compares with Equal still matches on a
+// platform whose wall clock has nanoseconds.
+func directorySourceWindow(start, authorityValidUntil, credentialExpiresAt time.Time) (time.Time, time.Time) {
+	start = start.UTC().Truncate(time.Microsecond)
+	until := start.Add(20 * time.Second)
+	if authorityValidUntil.Before(until) {
+		until = authorityValidUntil
+	}
+	if credentialExpiresAt.Before(until) {
+		until = credentialExpiresAt
+	}
+	return start, until.UTC().Truncate(time.Microsecond)
+}
+
 func (native *Service) observeDirectorySource(ctx context.Context, scope scim.Scope, start time.Time) (DirectorySourceObservation, error) {
 	if native == nil || native.config == nil || ctx == nil || ctx.Err() != nil {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
@@ -167,13 +185,7 @@ func (native *Service) observeDirectorySource(ctx context.Context, scope scim.Sc
 	if err != nil {
 		return DirectorySourceObservation{}, identity.ForbiddenError{}
 	}
-	until := start.Add(20 * time.Second)
-	if observed.ValidUntil.Before(until) {
-		until = observed.ValidUntil
-	}
-	if c.CredentialExpiresAt.Before(until) {
-		until = c.CredentialExpiresAt
-	}
+	start, until := directorySourceWindow(start, observed.ValidUntil, c.CredentialExpiresAt)
 	i := invocation{
 		connection:   scim.Connection{Scope: scope, CredentialID: c.Credential.id, Version: c.ConnectionVersion, ExpiresAt: c.CredentialExpiresAt, AuthorityReadBeganAt: start, AuthorityValidUntil: until},
 		organization: observed,

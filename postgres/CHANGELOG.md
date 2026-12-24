@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A directory source observation's read start and deadline are truncated to
+  microseconds, the precision PostgreSQL stores. On a platform whose wall
+  clock has nanoseconds, such as Linux, a consumer that persisted the
+  deadline and later compared it with Equal refused its own source pass.
+
 - Pin go-identity/postgres at 7ed1c23b, which adds
   `Coordinator.TerminalReplayError`. No behaviour change here.
 
