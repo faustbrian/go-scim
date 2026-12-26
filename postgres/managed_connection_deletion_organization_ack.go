@@ -166,7 +166,7 @@ func (p *managedBulkProgressWorker) lockDeletionOrganizationPrerequisites(ctx co
 	if err != nil || id == p.organizationAck.original || original != string(p.organizationAck.original) || version <= 0 || version > math.MaxUint32 {
 		return zero, identity.UnavailableError{}
 	}
-	proof, err := (&managedDeletionSSOAck{wire: wire}).verify(scope, p.actor.service.deletionSSO)
+	proof, err := (&managedDeletionSSOAck{wire: wire}).verify(scope, p.service.deletionSSO)
 	if err != nil {
 		return zero, err
 	}
@@ -202,7 +202,7 @@ func (p *managedBulkProgressWorker) applyDeletionOrganization(ctx context.Contex
 		EventProfile: identity.LifecycleEventKernelLifecycleSHA256V1, EventID: scope.TriggerEventID, EventSchemaMajor: 1,
 		CheckpointVersion: 1, MutationVersion: 1, Status: identity.LifecycleAcknowledgementApplied,
 		OccurredAtMicroseconds: at.UnixMicro(),
-	}, p.actor.service.deletionOrganization.keys[version])
+	}, p.service.deletionOrganization.keys[version])
 	if err != nil || proof.Record().EvidenceKeyVersion != version {
 		return identity.UnavailableError{}
 	}
@@ -291,7 +291,7 @@ func (p *managedBulkProgressWorker) readDeletionOrganizationCheckpoint(ctx conte
 	if err != nil || ssoErr != nil || id == ssoID || id == p.organizationAck.original || ssoID == p.organizationAck.original {
 		return zero, identity.UnavailableError{}
 	}
-	proof, err := identity.ParseLifecycleAcknowledgementV1(wire, p.actor.service.deletionOrganization.keys[uint32(version)])
+	proof, err := identity.ParseLifecycleAcknowledgementV1(wire, p.service.deletionOrganization.keys[uint32(version)])
 	if err != nil || !matchesDeletionOrganizationProof(p.scope.Inventory, proof.Record()) ||
 		proof.Record().EvidenceKeyVersion != uint32(version) || proof.Record().OccurredAtMicroseconds != at.UnixMicro() {
 		return zero, identity.UnavailableError{}

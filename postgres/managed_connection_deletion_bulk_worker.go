@@ -77,7 +77,7 @@ func (s *ManagedConnectionService) newManagedBulkCleanupWorker(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return &managedBulkProgressWorker{actor: managedDeletionActor{service: s, writer: s.writer(), admin: admin, view: view}, scope: scope}, nil
+	return &managedBulkProgressWorker{actor: managedDeletionActor{service: s, writer: s.writer(), admin: admin, view: view}, service: s, writer: s.writer(), scope: scope}, nil
 }
 
 func (p *managedBulkProgressWorker) run(ctx context.Context, key identity.IdempotencyKey, fields []identity.FeatureField) (identity.CommandBinding, error) {
@@ -87,7 +87,7 @@ func (p *managedBulkProgressWorker) run(ctx context.Context, key identity.Idempo
 		return zero, identity.UnavailableError{}
 	}
 	intent, err := identity.NewRequestIntent(append(fields[:len(fields):len(fields)],
-		identity.FeatureField{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: p.actor.writer.config.Provisioning.ConfigurationID}}))
+		identity.FeatureField{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: p.writer.config.Provisioning.ConfigurationID}}))
 	if err != nil {
 		return zero, err
 	}
@@ -115,14 +115,13 @@ func (p *managedBulkProgressWorker) run(ctx context.Context, key identity.Idempo
 }
 
 func (p *managedBulkProgressWorker) recheckDisclosure(ctx context.Context, auth organization.Authentication) error {
-	if err := p.actor.service.recheckManagedAdmin(ctx, auth, p.actor.admin, p.actor.view, managedDeletePermission); err != nil {
-		return err
-	}
-	return requireManagedTokenRevokeFreshness(p.actor.admin, time.Now().UTC())
+	return p.actor.recheck(ctx, auth)
 }
 
 type managedBulkProgressWorker struct {
-	actor                            managedDeletionActor
+	actor                            connectionDeletionPrincipal
+	service                          *ManagedConnectionService
+	writer                           *managedConnectionWriter
 	scope                            ConnectionDeletionBulkProgressScope
 	child                            *ConnectionDeletionUnstartedBulkChildScope
 	abortedChild                     bool
@@ -242,14 +241,14 @@ func (p *managedBulkProgressWorker) registration() kernel.FeatureRegistration {
 }
 
 func (p *managedBulkProgressWorker) requestScope() kernel.RequestKeyScope {
-	admin := p.actor.admin
-	return kernel.RequestKeyScope{TenantID: admin.tenant, ActorID: identity.ActorID(admin.user),
-		ActorKind: authorization.SubjectUser, Method: "POST", RouteID: p.operation().OperationID}
+	_, actor, kind := p.actor.subject()
+	return kernel.RequestKeyScope{TenantID: p.actor.tenant(), ActorID: actor,
+		ActorKind: kind, Method: "POST", RouteID: p.operation().OperationID}
 }
 
 func (p *managedBulkProgressWorker) admissionPolicy() authorization.DecisionContext {
 	scope := p.requestScope()
-	return authorization.DecisionContext{PolicyRevision: authorization.Revision(p.actor.service.config.PolicyVersion),
+	return authorization.DecisionContext{PolicyRevision: authorization.Revision(p.service.config.PolicyVersion),
 		Request: authorization.Request{
 			Subject: authorization.Subject{Kind: scope.ActorKind, ID: authorization.SubjectID(scope.ActorID)},
 			Tenant:  authorization.TenantID(scope.TenantID), Action: authorization.Action(scope.RouteID),
@@ -259,11 +258,12 @@ func (p *managedBulkProgressWorker) admissionPolicy() authorization.DecisionCont
 }
 
 func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.CommandBinding {
-	op, admin := p.registration().Operation, p.actor.admin
-	return identity.CommandBinding{CommandID: id, TenantID: admin.tenant, UserID: admin.user,
-		ActorID: identity.ActorID(admin.user), ActorKind: authorization.SubjectUser,
+	op := p.registration().Operation
+	user, actor, kind := p.actor.subject()
+	return identity.CommandBinding{CommandID: id, TenantID: p.actor.tenant(), UserID: user,
+		ActorID: actor, ActorKind: kind,
 		OperationID: op.OperationID, SchemaID: op.SchemaID, SchemaVersion: op.SchemaVersion,
-		PolicyID: p.actor.writer.config.Provisioning.PolicyID, PolicyVersion: p.actor.service.config.PolicyVersion,
+		PolicyID: p.writer.config.Provisioning.PolicyID, PolicyVersion: p.service.config.PolicyVersion,
 		CorrelationID: string(id), RecordID: p.recordID()}
 }
 
@@ -341,7 +341,7 @@ func (p *managedBulkProgressWorker) compose() (*kernel.Coordinator, error) {
 	if err != nil {
 		return nil, err
 	}
-	writer := p.actor.writer
+	writer := p.writer
 	p.registry, err = kernel.NewContributorRegistry([]kernel.Contributor{writer.directory, audits, outbox, p})
 	if err != nil {
 		return nil, err
@@ -349,7 +349,7 @@ func (p *managedBulkProgressWorker) compose() (*kernel.Coordinator, error) {
 	config := writer.coordinator
 	// The reservation cannot be taken over within the original proof window.
 	config.LeaseDuration = time.Minute
-	return kernel.NewCoordinatorWithRequestKeys(p.actor.service.pool, p.registry, config, writer.keys)
+	return kernel.NewCoordinatorWithRequestKeys(p.service.pool, p.registry, config, writer.keys)
 }
 
 func (p *managedBulkProgressWorker) plan(c *kernel.Coordinator, b identity.CommandBinding) (kernel.CommandPlan, error) {
@@ -469,7 +469,7 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 		}
 		return p.receipt(), nil
 	}
-	next, err := p.actor.service.AdvanceConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization)
+	next, err := p.service.AdvanceConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization)
 	if err != nil {
 		return identity.FeatureReceipt{}, err
 	}
@@ -533,7 +533,7 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 			return err
 		}
 	} else {
-		if err := p.actor.service.RequireConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization, p.result); err != nil {
+		if err := p.service.RequireConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization, p.result); err != nil {
 			return err
 		}
 	}
@@ -544,7 +544,7 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 	if !now.Before(p.input.Authority.ValidUntil) {
 		return identity.ForbiddenError{}
 	}
-	return requireManagedTokenRevokeFreshness(p.actor.admin, now)
+	return p.actor.fresh(now)
 }
 
 func (p *managedBulkProgressWorker) requireAuthority(ctx context.Context, w kernel.Work) error {
@@ -588,7 +588,7 @@ func (p *managedBulkProgressWorker) RecoverParticipant(ctx context.Context, w ke
 	if p.child != nil {
 		return p.recoverChildSettlement(ctx, w)
 	}
-	return p.actor.service.RecoverConnectionDeletionBulkProgress(ctx, w, p, p.scope)
+	return p.service.RecoverConnectionDeletionBulkProgress(ctx, w, p, p.scope)
 }
 
 func (p *managedBulkProgressWorker) receipt() identity.FeatureReceipt {

@@ -174,22 +174,22 @@ func (p *managedBulkProgressWorker) authorizeHoldDecision(ctx context.Context) (
 			err = identity.UnavailableError{}
 		}
 	}()
-	admin := p.actor.admin
-	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
+	if err := p.actor.fresh(time.Now().UTC()); err != nil {
 		return err
 	}
-	versions, err := admin.spec.Authority.Bindings()
-	if err != nil || versions.Authorization.Version == 0 {
-		return identity.ForbiddenError{}
+	version, err := p.actor.authorizationVersion()
+	if err != nil {
+		return err
 	}
+	_, actor, kind := p.actor.subject()
 	boundedScope := p.scope.Inventory
-	revision := authorization.Revision(p.actor.service.config.PolicyVersion)
-	decision, err := p.actor.service.deletionHoldPolicy.Decide(ctx, authorization.DecisionContext{
+	revision := authorization.Revision(p.service.config.PolicyVersion)
+	decision, err := p.service.deletionHoldPolicy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,
 		Request: authorization.Request{
 			Action:  ConnectionDeletionPrivacyAdministrator,
-			Tenant:  authorization.TenantID(admin.tenant),
-			Subject: authorization.Subject{Kind: authorization.SubjectUser, ID: authorization.SubjectID(admin.user)},
+			Tenant:  authorization.TenantID(p.actor.tenant()),
+			Subject: authorization.Subject{Kind: kind, ID: authorization.SubjectID(actor)},
 			Resource: authorization.Resource{Type: "scim_connection", ID: authorization.ResourceID(boundedScope.Connection.ProviderConnectionID),
 				Attributes: authorization.Attributes{
 					"scim.organization":      authorization.StringValue(string(boundedScope.Connection.OrganizationID)),
@@ -203,7 +203,7 @@ func (p *managedBulkProgressWorker) authorizeHoldDecision(ctx context.Context) (
 					"scim.hold-reason":       authorization.StringValue(p.holdDecision.reasonCode),
 				}},
 			Attributes: authorization.Attributes{
-				"scim.actor-authorization-version": authorization.StringValue(strconv.FormatUint(versions.Authorization.Version, 10)),
+				"scim.actor-authorization-version": authorization.StringValue(strconv.FormatUint(version, 10)),
 				"scim.hold-authority-digest":       authorization.StringValue(fmt.Sprintf("%x", p.holdDecision.authorityDigest)),
 			},
 			Environment: authorization.Environment{Time: time.Now().UTC()},

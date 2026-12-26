@@ -249,7 +249,7 @@ func (p *managedBulkProgressWorker) lockDeletionSSOAdmission(ctx context.Context
 	if original != p.ssoAck.original {
 		return identity.ForbiddenError{}
 	}
-	_, err = p.ssoAck.verify(p.scope.Inventory, p.actor.service.deletionSSO)
+	_, err = p.ssoAck.verify(p.scope.Inventory, p.service.deletionSSO)
 	return err
 }
 
@@ -257,7 +257,7 @@ func (p *managedBulkProgressWorker) applyDeletionSSO(ctx context.Context, w kern
 	if err := p.lockDeletionSSOAdmission(ctx, w); err != nil {
 		return err
 	}
-	ack, err := p.ssoAck.verify(p.scope.Inventory, p.actor.service.deletionSSO)
+	ack, err := p.ssoAck.verify(p.scope.Inventory, p.service.deletionSSO)
 	if err != nil {
 		return err
 	}
@@ -329,7 +329,7 @@ func (p *managedBulkProgressWorker) readDeletionSSOCheckpoint(ctx context.Contex
 	if err != nil || id == p.ssoAck.original {
 		return zero, false, identity.UnavailableError{}
 	}
-	ack, err := (&managedDeletionSSOAck{wire: wire}).verify(p.scope.Inventory, p.actor.service.deletionSSO)
+	ack, err := (&managedDeletionSSOAck{wire: wire}).verify(p.scope.Inventory, p.service.deletionSSO)
 	if err != nil || ack.Record().EvidenceKeyVersion != uint32(version) || ack.Record().OccurredAtMicroseconds != at.UnixMicro() {
 		return zero, false, identity.UnavailableError{}
 	}

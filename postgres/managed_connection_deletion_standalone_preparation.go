@@ -107,7 +107,7 @@ const standalonePreparationReceiptSQL = `SELECT EXISTS (SELECT 1 FROM scim.conne
  AND r.command_id=$9 AND r.request_preparation_erased_by=$10 AND r.namespace=$11 AND r.request_preparation_ciphertext IS NULL)`
 
 func (p *managedBulkProgressWorker) standalonePreparationKeys() (kernel.RequestKeyConfig, error) {
-	config := p.actor.writer.config.Provisioning
+	config := p.writer.config.Provisioning
 	scope := p.scope.Inventory.Connection
 	keys := config.RequestKeys
 	namespace, err := scopedNativeRequestNamespace(keys.Namespace, scim.Scope{TenantID: scope.TenantID,
@@ -115,7 +115,7 @@ func (p *managedBulkProgressWorker) standalonePreparationKeys() (kernel.RequestK
 	if err != nil {
 		return kernel.RequestKeyConfig{}, identity.UnavailableError{}
 	}
-	keys.Namespace, keys.Policy = namespace+managedPatchNamespaceSuffix, p.actor.writer.keys.Policy
+	keys.Namespace, keys.Policy = namespace+managedPatchNamespaceSuffix, p.writer.keys.Policy
 	return keys, nil
 }
 
@@ -145,8 +145,8 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 	}
 	original := p.standalonePreparationDisposition.OriginalCommandID
 	var retained kernel.SCIMStandalonePatchRetirementInput
-	actor := p.actor.writer.config.Provisioning.ActorID
-	if p.actor.writer.standalonePatchPreparationProvenance {
+	actor := p.writer.config.Provisioning.ActorID
+	if p.writer.standalonePatchPreparationProvenance {
 		scope := p.scope.Inventory.Connection
 		expected := kernel.SCIMStandalonePatchPreparationScope{
 			OrganizationID: identity.SubjectID(scope.OrganizationID),
@@ -154,9 +154,9 @@ func (p *managedBulkProgressWorker) applyStandalonePreparationDisposition(ctx co
 			ConnectionID:   identity.SubjectID(scope.ProviderConnectionID),
 		}
 		switch {
-		case p.actor.writer.terminalPreconditionPatchDisposition:
+		case p.writer.terminalPreconditionPatchDisposition:
 			retained, err = w.ReadSCIMStandalonePatchPreparationForRetirementWithPrecondition(ctx, p, command, original, keys, actor, expected)
-		case p.actor.writer.unstartedStandalonePatchRetirement:
+		case p.writer.unstartedStandalonePatchRetirement:
 			retained, err = w.ReadSCIMStandalonePatchPreparationForRetirement(ctx, p, command, original, keys, actor, expected)
 		default:
 			retained.Binding, retained.RecordID, retained.Ciphertext, retained.Profile, err = w.ReadSCIMStandalonePatchPreparationWithProvenance(ctx, p, command, original, keys, actor, expected)
@@ -193,7 +193,7 @@ func (p *managedBulkProgressWorker) authenticateStandalonePreparation(ctx contex
 	}
 	// The writer uses the concrete local keyring. Opening solely for integrity
 	// under deletion locks makes no provider, authority or storage callback.
-	plain, err := p.actor.writer.crypto.Decrypt(ctx, envelope.DecryptRequest{Envelope: sealed, Context: aad})
+	plain, err := p.writer.crypto.Decrypt(ctx, envelope.DecryptRequest{Envelope: sealed, Context: aad})
 	defer clear(plain)
 	var input originalInput
 	if err != nil || len(plain) > originalPlaintextBytes || json.Unmarshal(plain, &input) != nil ||

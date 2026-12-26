@@ -84,7 +84,7 @@ func (p *managedBulkProgressWorker) applyDeletionSCIM(ctx context.Context, w ker
 		ConsumerID: "scim", ContractVersion: 1, EventProfile: identity.LifecycleEventKernelLifecycleSHA256V1,
 		EventID: scope.TriggerEventID, EventSchemaMajor: 1, CheckpointVersion: 1, MutationVersion: 1,
 		Status: identity.LifecycleAcknowledgementApplied, OccurredAtMicroseconds: at.UnixMicro(),
-	}, p.actor.service.deletionSCIM.keys[version])
+	}, p.service.deletionSCIM.keys[version])
 	if err != nil || proof.Record().EvidenceKeyVersion != version {
 		return identity.UnavailableError{}
 	}
@@ -171,7 +171,7 @@ func (p *managedBulkProgressWorker) readDeletionSCIMCheckpoint(ctx context.Conte
 	if err != nil || id == p.scimAck.original {
 		return zero, identity.UnavailableError{}
 	}
-	proof, err := identity.ParseLifecycleAcknowledgementV1(wire, p.actor.service.deletionSCIM.keys[uint32(version)])
+	proof, err := identity.ParseLifecycleAcknowledgementV1(wire, p.service.deletionSCIM.keys[uint32(version)])
 	if err != nil || !matchesDeletionSCIMProof(p.scope.Inventory, proof.Record()) ||
 		proof.Record().EvidenceKeyVersion != uint32(version) || proof.Record().OccurredAtMicroseconds != at.UnixMicro() {
 		return zero, identity.UnavailableError{}

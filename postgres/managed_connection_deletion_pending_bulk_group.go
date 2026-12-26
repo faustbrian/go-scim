@@ -41,11 +41,11 @@ func (p *managedBulkProgressWorker) recoverPendingBulkGroupCreate(ctx context.Co
 	if err != nil {
 		return identity.UnavailableError{}
 	}
-	registry, err := kernel.NewContributorRegistry([]kernel.Contributor{p.actor.writer.directory, audits, outbox, group})
+	registry, err := kernel.NewContributorRegistry([]kernel.Contributor{p.writer.directory, audits, outbox, group})
 	if err != nil {
 		return identity.UnavailableError{}
 	}
-	original, err := kernel.NewCoordinator(p.actor.service.pool, registry, p.actor.writer.coordinator)
+	original, err := kernel.NewCoordinator(p.service.pool, registry, p.writer.coordinator)
 	if err != nil {
 		return identity.UnavailableError{}
 	}

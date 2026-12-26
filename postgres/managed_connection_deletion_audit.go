@@ -151,7 +151,7 @@ func (p *managedBulkProgressWorker) applyDeletionAudit(ctx context.Context, w ke
 	}
 	a := p.auditAck
 	version := p.input.AuditKeyVersion
-	ack, err := a.signer.SealSCIMConnectionDeletionAcknowledgement(ctx, w, p, command, a.original, p.actor.service.deletionAudit.keys[version])
+	ack, err := a.signer.SealSCIMConnectionDeletionAcknowledgement(ctx, w, p, command, a.original, p.service.deletionAudit.keys[version])
 	if err != nil {
 		return err
 	}
@@ -237,7 +237,7 @@ func (p *managedBulkProgressWorker) readDeletionAuditCheckpoint(ctx context.Cont
 	if err != nil || id == p.auditAck.original.OriginalCommandID {
 		return zero, false, identity.UnavailableError{}
 	}
-	ack, err := identity.ParseLifecycleAcknowledgementV1(wire, p.actor.service.deletionAudit.keys[uint32(version)])
+	ack, err := identity.ParseLifecycleAcknowledgementV1(wire, p.service.deletionAudit.keys[uint32(version)])
 	r := ack.Record()
 	if err != nil || !p.auditAck.matches(r) || r.EvidenceKeyVersion != uint32(version) || r.OccurredAtMicroseconds != at.UnixMicro() {
 		return zero, false, identity.UnavailableError{}

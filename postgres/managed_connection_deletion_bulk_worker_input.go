@@ -36,8 +36,8 @@ type bulkProgressWorkerInput struct {
 }
 
 func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationBinding) (envelope.Context, error) {
-	if b.Namespace != p.actor.writer.keys.Namespace || b.Feature != p.registration() || b.Scope != p.requestScope() ||
-		b.PolicyVersion != p.actor.service.config.PolicyVersion || b.IntentDigest == ([32]byte{}) ||
+	if b.Namespace != p.writer.keys.Namespace || b.Feature != p.registration() || b.Scope != p.requestScope() ||
+		b.PolicyVersion != p.service.config.PolicyVersion || b.IntentDigest == ([32]byte{}) ||
 		b.Admission.FingerprintKeyVersion == 0 {
 		return envelope.Context{}, identity.ForbiddenError{}
 	}
@@ -50,7 +50,7 @@ func (p *managedBulkProgressWorker) inputContext(b kernel.RequestKeyPreparationB
 		KeyVersion                                                      uint32
 		Intent                                                          [32]byte
 	}{b.Namespace, b.Scope.Method, b.Scope.RouteID, string(b.Scope.TenantID), string(b.Scope.ActorID), string(b.Admission.CommandID),
-		p.actor.writer.config.Provisioning.ConfigurationID, b.PolicyVersion, b.Admission.FingerprintKeyVersion, b.IntentDigest})
+		p.writer.config.Provisioning.ConfigurationID, b.PolicyVersion, b.Admission.FingerprintKeyVersion, b.IntentDigest})
 	if err != nil {
 		return envelope.Context{}, identity.UnavailableError{}
 	}
@@ -67,18 +67,18 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	x := bulkProgressWorkerInput{CommandID: b.Admission.CommandID, Scope: p.scope, Child: p.child, AbortedChild: p.abortedChild, RecoverGroup: p.recoverGroup}
 	if p.auditAck != nil {
 		x.AuditOriginal = p.auditAck.original.OriginalCommandID
-		x.AuditKeyVersion = p.actor.service.deletionAudit.current
+		x.AuditKeyVersion = p.service.deletionAudit.current
 	}
 	if p.ssoAck != nil {
 		x.SSOOriginal, x.SSOProof = p.ssoAck.original, p.ssoAck.wire
 	}
 	if p.organizationAck != nil {
 		x.OrganizationOriginal = p.organizationAck.original
-		x.OrganizationKeyVersion = p.actor.service.deletionOrganization.current
+		x.OrganizationKeyVersion = p.service.deletionOrganization.current
 	}
 	if p.scimAck != nil {
 		x.SCIMOriginal = p.scimAck.original
-		x.SCIMKeyVersion = p.actor.service.deletionSCIM.current
+		x.SCIMKeyVersion = p.service.deletionSCIM.current
 	}
 	if p.settlement != nil {
 		x.SettlementOriginal = p.settlement.original
@@ -96,7 +96,7 @@ func (p *managedBulkProgressWorker) PrepareRequestKey(ctx context.Context, b ker
 	if err != nil || len(plain) > managedDeleteMaximumInput {
 		return nil, identity.UnavailableError{}
 	}
-	writer := p.actor.writer
+	writer := p.writer
 	sealed, err := writer.crypto.Encrypt(ctx, envelope.EncryptRequest{
 		Plaintext: plain, KeyReference: writer.config.Provisioning.ActiveEnvelopeKeyID, Context: aad,
 	})
@@ -119,7 +119,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 	if err != nil {
 		return identity.UnavailableError{}
 	}
-	plain, err := p.actor.writer.crypto.Decrypt(ctx, envelope.DecryptRequest{Envelope: sealed, Context: aad})
+	plain, err := p.writer.crypto.Decrypt(ctx, envelope.DecryptRequest{Envelope: sealed, Context: aad})
 	if err != nil {
 		return identity.UnavailableError{}
 	}
@@ -140,7 +140,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 			return identity.UnavailableError{}
 		}
 	} else if x.AuditOriginal != p.auditAck.original.OriginalCommandID || x.AuditKeyVersion == 0 ||
-		p.actor.service.deletionAudit.keys[x.AuditKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
+		p.service.deletionAudit.keys[x.AuditKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
 		return identity.UnavailableError{}
 	}
 	if p.ssoAck == nil {
@@ -155,7 +155,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 			return identity.UnavailableError{}
 		}
 	} else if x.OrganizationOriginal != p.organizationAck.original || x.OrganizationKeyVersion == 0 ||
-		p.actor.service.deletionOrganization.keys[x.OrganizationKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
+		p.service.deletionOrganization.keys[x.OrganizationKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
 		return identity.UnavailableError{}
 	}
 	if p.scimAck == nil {
@@ -163,7 +163,7 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 			return identity.UnavailableError{}
 		}
 	} else if x.SCIMOriginal != p.scimAck.original || x.SCIMKeyVersion == 0 ||
-		p.actor.service.deletionSCIM.keys[x.SCIMKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
+		p.service.deletionSCIM.keys[x.SCIMKeyVersion] == (identity.LifecycleAcknowledgementEvidenceKey{}) {
 		return identity.UnavailableError{}
 	}
 	if p.settlement == nil {
@@ -173,9 +173,8 @@ func (p *managedBulkProgressWorker) openInput(ctx context.Context, b kernel.Requ
 	} else if x.SettlementOriginal != p.settlement.original {
 		return identity.UnavailableError{}
 	}
-	fingerprint, err := managedCreateSessionFingerprint(p.actor.admin.session.Session)
-	if err != nil || fingerprint != x.Authority.SessionFingerprint {
-		return identity.ForbiddenError{}
+	if err := p.actor.retained(x.Authority); err != nil {
+		return err
 	}
 	p.input = x
 	return nil

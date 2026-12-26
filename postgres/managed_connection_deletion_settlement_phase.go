@@ -195,7 +195,7 @@ func (p *managedBulkProgressWorker) readSettlementSSOCheckpoint(ctx context.Cont
 	if err != nil || id == p.settlement.original || version <= 0 || version > math.MaxUint32 {
 		return zero, identity.UnavailableError{}
 	}
-	proof, err := (&managedDeletionSSOAck{wire: wire}).verify(p.scope.Inventory, p.actor.service.deletionSSO)
+	proof, err := (&managedDeletionSSOAck{wire: wire}).verify(p.scope.Inventory, p.service.deletionSSO)
 	if err != nil || proof.Record().EvidenceKeyVersion != uint32(version) || proof.Record().OccurredAtMicroseconds != at.UnixMicro() {
 		return zero, identity.UnavailableError{}
 	}

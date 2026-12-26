@@ -120,33 +120,33 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 			err = identity.UnavailableError{}
 		}
 	}()
-	admin := p.actor.admin
 	now := time.Now().UTC()
-	if err := requireManagedTokenRevokeFreshness(admin, now); err != nil {
+	if err := p.actor.fresh(now); err != nil {
 		return err
 	}
-	versions, err := admin.spec.Authority.Bindings()
-	if err != nil || versions.Authorization.Version == 0 {
-		return identity.ForbiddenError{}
+	version, err := p.actor.authorizationVersion()
+	if err != nil {
+		return err
 	}
+	_, actor, kind := p.actor.subject()
 	scope := p.scope.Inventory
-	revision := authorization.Revision(p.actor.service.config.PolicyVersion)
-	policy, action, material := p.actor.service.deletionVerifierPolicy, ConnectionDeletionVerifierDispositionPermission, "credential-verifier"
+	revision := authorization.Revision(p.service.config.PolicyVersion)
+	policy, action, material := p.service.deletionVerifierPolicy, ConnectionDeletionVerifierDispositionPermission, "credential-verifier"
 	if p.mappingDisposition {
-		policy, action, material = p.actor.service.deletionMappingPolicy, ConnectionDeletionMappingDispositionPermission, "provisioning-mappings"
+		policy, action, material = p.service.deletionMappingPolicy, ConnectionDeletionMappingDispositionPermission, "provisioning-mappings"
 	} else if p.externalIDDisposition != nil {
-		policy, action, material = p.actor.service.deletionExternalIDPolicy, ConnectionDeletionExternalIDDispositionPermission, "current-external-ids"
+		policy, action, material = p.service.deletionExternalIDPolicy, ConnectionDeletionExternalIDDispositionPermission, "current-external-ids"
 	} else if p.bulkPreparationDisposition != nil {
-		policy, action, material = p.actor.service.deletionBulkPreparationPolicy, ConnectionDeletionBulkPreparationDispositionPermission, "bulk-mutation-preparations"
+		policy, action, material = p.service.deletionBulkPreparationPolicy, ConnectionDeletionBulkPreparationDispositionPermission, "bulk-mutation-preparations"
 	} else if p.standalonePreparationDisposition != nil {
-		policy, action, material = p.actor.service.deletionStandalonePreparationPolicy, ConnectionDeletionStandalonePreparationDispositionPermission, "standalone-patch-preparation"
+		policy, action, material = p.service.deletionStandalonePreparationPolicy, ConnectionDeletionStandalonePreparationDispositionPermission, "standalone-patch-preparation"
 	}
 	decision, err := policy.Decide(ctx, authorization.DecisionContext{
 		PolicyRevision: revision,
 		Request: authorization.Request{
 			Action:  action,
-			Tenant:  authorization.TenantID(admin.tenant),
-			Subject: authorization.Subject{Kind: authorization.SubjectUser, ID: authorization.SubjectID(admin.user)},
+			Tenant:  authorization.TenantID(p.actor.tenant()),
+			Subject: authorization.Subject{Kind: kind, ID: authorization.SubjectID(actor)},
 			Resource: authorization.Resource{Type: "scim_connection", ID: authorization.ResourceID(scope.Connection.ProviderConnectionID),
 				Attributes: authorization.Attributes{
 					"scim.organization":      authorization.StringValue(string(scope.Connection.OrganizationID)),
@@ -159,7 +159,7 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 					"scim.material":          authorization.StringValue(material),
 				}},
 			Attributes: authorization.Attributes{
-				"scim.actor-authorization-version": authorization.StringValue(strconv.FormatUint(versions.Authorization.Version, 10)),
+				"scim.actor-authorization-version": authorization.StringValue(strconv.FormatUint(version, 10)),
 			},
 			Environment: authorization.Environment{Time: now},
 		},
@@ -173,7 +173,7 @@ func (p *managedBulkProgressWorker) authorizeDeletionDisposition(ctx context.Con
 	if decision.Outcome != authorization.Allow || decision.Revision != revision {
 		return identity.ForbiddenError{}
 	}
-	return requireManagedTokenRevokeFreshness(admin, time.Now().UTC())
+	return p.actor.fresh(time.Now().UTC())
 }
 
 func connectionDeletionVerifierOperation() identity.FeatureOperation {
