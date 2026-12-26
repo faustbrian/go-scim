@@ -57,6 +57,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionExternalIDDisposition(p
 func (s *ManagedConnectionService) DisposeConnectionDeletionExternalIDs(ctx context.Context, auth organization.Authentication,
 	request ConnectionDeletionExternalIDDispositionRequest, key identity.IdempotencyKey,
 ) (ConnectionDeletionExternalIDDispositionResult, error) {
+	return s.disposeConnectionDeletionExternalIDs(ctx, adminDeletionCaller{auth: auth}, request, key)
+}
+
+func (s *ManagedConnectionService) disposeConnectionDeletionExternalIDs(ctx context.Context, caller deletionCaller,
+	request ConnectionDeletionExternalIDDispositionRequest, key identity.IdempotencyKey,
+) (ConnectionDeletionExternalIDDispositionResult, error) {
 	var zero ConnectionDeletionExternalIDDispositionResult
 	if ctx == nil || s == nil || s.writer == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -69,7 +75,7 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionExternalIDs(ctx cont
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{
 		Inventory: request.Scope, ExpectedRevision: request.HoldRevision,
 	})
 	if err != nil {
@@ -85,11 +91,15 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionExternalIDs(ctx cont
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionExternalIDProgressSQL, args...)
-	checkpoint, err := readExternalIDProgress(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	checkpoint, err := readExternalIDProgress(ctx, rows, nil)
 	if err != nil || !p.matchesExternalIDReceipt(checkpoint, command.CommandID) {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	if err := p.authorizeDeletionDisposition(ctx); err != nil {

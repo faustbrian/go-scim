@@ -85,6 +85,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionHoldDecisions(privacy a
 func (s *ManagedConnectionService) RecordConnectionDeletionHold(ctx context.Context, auth organization.Authentication,
 	request ConnectionDeletionHoldRequest, key identity.IdempotencyKey,
 ) (ConnectionDeletionHoldResult, error) {
+	return s.recordConnectionDeletionHold(ctx, adminDeletionCaller{auth: auth}, request, key)
+}
+
+func (s *ManagedConnectionService) recordConnectionDeletionHold(ctx context.Context, caller deletionCaller,
+	request ConnectionDeletionHoldRequest, key identity.IdempotencyKey,
+) (ConnectionDeletionHoldResult, error) {
 	var zero ConnectionDeletionHoldResult
 	if ctx == nil || s == nil || s.writer == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -99,7 +105,7 @@ func (s *ManagedConnectionService) RecordConnectionDeletionHold(ctx context.Cont
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
 	scope := ConnectionDeletionBulkProgressScope{Inventory: request.Scope, ExpectedRevision: request.ExpectedRevision}
-	worker, err := s.newManagedBulkCleanupWorker(ctx, auth, scope)
+	worker, err := caller.worker(ctx, s, scope)
 	if err != nil {
 		return zero, err
 	}
@@ -125,11 +131,15 @@ func (s *ManagedConnectionService) RecordConnectionDeletionHold(ctx context.Cont
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionHoldReadSQL, args...)
-	record, err := readConnectionDeletionHold(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	record, err := readConnectionDeletionHold(ctx, rows, nil)
 	if err != nil || !worker.matchesHoldDecision(record, command.CommandID) {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := worker.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, worker); err != nil {
 		return zero, err
 	}
 	if err := worker.authorizeHoldDecision(ctx); err != nil {

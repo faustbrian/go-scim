@@ -57,6 +57,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionAuditAcknowledgements(c
 func (s *ManagedConnectionService) AcknowledgeConnectionDeletionAudit(ctx context.Context, auth organization.Authentication,
 	scope ConnectionDeletionAuditScope, key identity.IdempotencyKey,
 ) (ConnectionDeletionAuditAcknowledgement, error) {
+	return s.acknowledgeConnectionDeletionAudit(ctx, adminDeletionCaller{auth: auth}, scope, key)
+}
+
+func (s *ManagedConnectionService) acknowledgeConnectionDeletionAudit(ctx context.Context, caller deletionCaller,
+	scope ConnectionDeletionAuditScope, key identity.IdempotencyKey,
+) (ConnectionDeletionAuditAcknowledgement, error) {
 	var zero ConnectionDeletionAuditAcknowledgement
 	if s == nil || ctx == nil || s.deletionAudit == nil {
 		return zero, ErrInvalidConfiguration
@@ -67,7 +73,7 @@ func (s *ManagedConnectionService) AcknowledgeConnectionDeletionAudit(ctx contex
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{Inventory: inventory})
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{Inventory: inventory})
 	if err != nil {
 		return zero, err
 	}
@@ -88,11 +94,15 @@ func (s *ManagedConnectionService) AcknowledgeConnectionDeletionAudit(ctx contex
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionAuditCheckpointSQL, inventory.args()...)
-	stored, present, err := p.readDeletionAuditCheckpoint(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	stored, present, err := p.readDeletionAuditCheckpoint(ctx, rows, nil)
 	if err != nil || !present || stored.CommandID != command.CommandID {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return stored, nil

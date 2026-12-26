@@ -26,6 +26,11 @@ const bulkWorkerSubject = "scim_connection_delete_bulk_progress"
 // This does not drain children, acknowledge cleanup, or close the cascade.
 func (s *ManagedConnectionService) RunConnectionDeletionBulkProgress(ctx context.Context, auth organization.Authentication,
 	scope ConnectionDeletionBulkProgressScope, key identity.IdempotencyKey) (ConnectionDeletionBulkProgress, error) {
+	return s.runConnectionDeletionBulkProgress(ctx, adminDeletionCaller{auth: auth}, scope, key)
+}
+
+func (s *ManagedConnectionService) runConnectionDeletionBulkProgress(ctx context.Context, caller deletionCaller,
+	scope ConnectionDeletionBulkProgressScope, key identity.IdempotencyKey) (ConnectionDeletionBulkProgress, error) {
 	var zero ConnectionDeletionBulkProgress
 	if ctx == nil || s == nil || s.writer == nil {
 		return zero, ErrInvalidConfiguration
@@ -36,7 +41,7 @@ func (s *ManagedConnectionService) RunConnectionDeletionBulkProgress(ctx context
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, scope)
+	p, err := caller.worker(ctx, s, scope)
 	if err != nil {
 		return zero, err
 	}
@@ -50,11 +55,15 @@ func (s *ManagedConnectionService) RunConnectionDeletionBulkProgress(ctx context
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionBulkProgressReadSQL,
 		append(scope.Inventory.args(), revision)...)
-	result, err := readConnectionDeletionBulkProgress(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: original.CommandID}
+	}
+	defer rows.Close()
+	result, err := readConnectionDeletionBulkProgress(ctx, rows, nil)
 	if err != nil || result.Revision != scope.ExpectedRevision+1 || result.CommandID != original.CommandID {
 		return zero, identity.UnknownCommitError{CommandID: original.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return result, nil

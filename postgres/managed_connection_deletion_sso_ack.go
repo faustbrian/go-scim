@@ -56,6 +56,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionSSOAcknowledgements(key
 func (s *ManagedConnectionService) ApplyConnectionDeletionSSOAcknowledgement(ctx context.Context, auth organization.Authentication,
 	scope ConnectionDeletionBulkScope, acknowledgement identity.LifecycleAcknowledgementV1, key identity.IdempotencyKey,
 ) (ConnectionDeletionSSOAcknowledgement, error) {
+	return s.applyConnectionDeletionSSOAcknowledgement(ctx, adminDeletionCaller{auth: auth}, scope, acknowledgement, key)
+}
+
+func (s *ManagedConnectionService) applyConnectionDeletionSSOAcknowledgement(ctx context.Context, caller deletionCaller,
+	scope ConnectionDeletionBulkScope, acknowledgement identity.LifecycleAcknowledgementV1, key identity.IdempotencyKey,
+) (ConnectionDeletionSSOAcknowledgement, error) {
 	var zero ConnectionDeletionSSOAcknowledgement
 	if ctx == nil || s == nil || s.deletionSSO == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -65,7 +71,7 @@ func (s *ManagedConnectionService) ApplyConnectionDeletionSSOAcknowledgement(ctx
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{Inventory: scope})
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{Inventory: scope})
 	if err != nil {
 		return zero, err
 	}
@@ -93,11 +99,15 @@ func (s *ManagedConnectionService) ApplyConnectionDeletionSSOAcknowledgement(ctx
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionSSOCheckpointSQL, scope.args()...)
-	stored, present, err := p.readDeletionSSOCheckpoint(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	stored, present, err := p.readDeletionSSOCheckpoint(ctx, rows, nil)
 	if err != nil || !present || stored.CommandID != command.CommandID {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return stored, nil

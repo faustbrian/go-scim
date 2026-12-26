@@ -61,6 +61,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionOrganizationAcknowledge
 func (s *ManagedConnectionService) AcknowledgeConnectionDeletionOrganization(ctx context.Context, auth organization.Authentication,
 	scope ConnectionDeletionBulkScope, key identity.IdempotencyKey,
 ) (ConnectionDeletionOrganizationAcknowledgement, error) {
+	return s.acknowledgeConnectionDeletionOrganization(ctx, adminDeletionCaller{auth: auth}, scope, key)
+}
+
+func (s *ManagedConnectionService) acknowledgeConnectionDeletionOrganization(ctx context.Context, caller deletionCaller,
+	scope ConnectionDeletionBulkScope, key identity.IdempotencyKey,
+) (ConnectionDeletionOrganizationAcknowledgement, error) {
 	var zero ConnectionDeletionOrganizationAcknowledgement
 	if s == nil || ctx == nil || s.deletionOrganization == nil || s.deletionSSO == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -70,7 +76,7 @@ func (s *ManagedConnectionService) AcknowledgeConnectionDeletionOrganization(ctx
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{Inventory: scope})
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{Inventory: scope})
 	if err != nil {
 		return zero, err
 	}
@@ -91,11 +97,15 @@ func (s *ManagedConnectionService) AcknowledgeConnectionDeletionOrganization(ctx
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionOrganizationCheckpointSQL, scope.args()...)
-	stored, err := p.readDeletionOrganizationCheckpoint(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	stored, err := p.readDeletionOrganizationCheckpoint(ctx, rows, nil)
 	if err != nil || stored.result.CommandID != command.CommandID {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return stored.result, nil

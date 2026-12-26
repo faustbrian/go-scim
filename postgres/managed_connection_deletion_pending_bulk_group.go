@@ -22,7 +22,7 @@ import (
 func (s *ManagedConnectionService) RecoverAndSettleConnectionDeletionBulkGroupCreate(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionAbortedBulkChildScope,
 	key identity.IdempotencyKey) (ConnectionDeletionAbortedBulkChildSettlement, error) {
-	result, err := s.settleConnectionDeletionBulkChild(ctx, auth, ConnectionDeletionUnstartedBulkChildScope(scope), key, recoverAndSettleExpiredGroup)
+	result, err := s.settleConnectionDeletionBulkChild(ctx, adminDeletionCaller{auth: auth}, ConnectionDeletionUnstartedBulkChildScope(scope), key, recoverAndSettleExpiredGroup)
 	return ConnectionDeletionAbortedBulkChildSettlement(result), err
 }
 

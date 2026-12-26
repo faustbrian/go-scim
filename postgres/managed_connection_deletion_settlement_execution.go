@@ -61,6 +61,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionSettlement() (*ManagedC
 func (s *ManagedConnectionService) SettleConnectionDeletion(ctx context.Context, auth organization.Authentication,
 	scope ConnectionDeletionStandalonePreparationInventoryScope, key identity.IdempotencyKey,
 ) (ConnectionDeletionSettlementResult, error) {
+	return s.settleConnectionDeletion(ctx, adminDeletionCaller{auth: auth}, scope, key)
+}
+
+func (s *ManagedConnectionService) settleConnectionDeletion(ctx context.Context, caller deletionCaller,
+	scope ConnectionDeletionStandalonePreparationInventoryScope, key identity.IdempotencyKey,
+) (ConnectionDeletionSettlementResult, error) {
 	var zero ConnectionDeletionSettlementResult
 	if ctx == nil || s == nil || s.pool == nil || s.writer == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -77,7 +83,7 @@ func (s *ManagedConnectionService) SettleConnectionDeletion(ctx context.Context,
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{
 		Inventory: scope.Inventory, ExpectedRevision: scope.HoldRevision,
 	})
 	if err != nil {
@@ -104,11 +110,15 @@ func (s *ManagedConnectionService) SettleConnectionDeletion(ctx context.Context,
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionSettlementResultSQL, scope.Inventory.args()...)
-	stored, err := p.readDeletionSettlementResult(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	stored, err := p.readDeletionSettlementResult(ctx, rows, nil)
 	if err != nil || stored.CommandID != command.CommandID || stored.HoldRevision != scope.HoldRevision {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return stored, nil

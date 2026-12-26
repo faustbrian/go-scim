@@ -69,3 +69,23 @@ func (a managedDeletionActor) recheck(ctx context.Context, auth organization.Aut
 	}
 	return requireManagedTokenRevokeFreshness(a.admin, time.Now().UTC())
 }
+
+// deletionCaller is who calls a connection deletion step: it builds the
+// step's worker for its principal and confirms that principal again before
+// disclosing the result.
+type deletionCaller interface {
+	worker(ctx context.Context, s *ManagedConnectionService, scope ConnectionDeletionBulkProgressScope) (*managedBulkProgressWorker, error)
+	recheck(ctx context.Context, p *managedBulkProgressWorker) error
+}
+
+// adminDeletionCaller is a native managed administrator calling a step with
+// a fresh session bearer.
+type adminDeletionCaller struct{ auth organization.Authentication }
+
+func (c adminDeletionCaller) worker(ctx context.Context, s *ManagedConnectionService, scope ConnectionDeletionBulkProgressScope) (*managedBulkProgressWorker, error) {
+	return s.newManagedBulkCleanupWorker(ctx, c.auth, scope)
+}
+
+func (c adminDeletionCaller) recheck(ctx context.Context, p *managedBulkProgressWorker) error {
+	return p.recheckDisclosure(ctx, c.auth)
+}

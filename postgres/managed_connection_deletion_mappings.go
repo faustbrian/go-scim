@@ -57,6 +57,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionMappingDisposition(poli
 func (s *ManagedConnectionService) DisposeConnectionDeletionMappings(ctx context.Context, auth organization.Authentication,
 	request ConnectionDeletionMappingDispositionRequest, key identity.IdempotencyKey,
 ) (ConnectionDeletionMappingDispositionResult, error) {
+	return s.disposeConnectionDeletionMappings(ctx, adminDeletionCaller{auth: auth}, request, key)
+}
+
+func (s *ManagedConnectionService) disposeConnectionDeletionMappings(ctx context.Context, caller deletionCaller,
+	request ConnectionDeletionMappingDispositionRequest, key identity.IdempotencyKey,
+) (ConnectionDeletionMappingDispositionResult, error) {
 	var zero ConnectionDeletionMappingDispositionResult
 	if ctx == nil || s == nil || s.writer == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -69,7 +75,7 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionMappings(ctx context
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{
 		Inventory: request.Scope, ExpectedRevision: request.HoldRevision,
 	})
 	if err != nil {
@@ -81,11 +87,15 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionMappings(ctx context
 		return zero, err
 	}
 	rows, err := s.pool.Raw().Query(ctx, connectionDeletionMappingCheckpointSQL, request.Scope.args()...)
-	result, err := readDeletionDispositionCheckpoint(ctx, rows, err)
+	if err != nil {
+		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
+	}
+	defer rows.Close()
+	result, err := readDeletionDispositionCheckpoint(ctx, rows, nil)
 	if err != nil || result.CommandID != command.CommandID || result.HoldRevision != request.HoldRevision {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	if err := p.authorizeDeletionDisposition(ctx); err != nil {

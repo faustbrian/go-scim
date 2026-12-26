@@ -57,6 +57,12 @@ func (s *ManagedConnectionService) WithConnectionDeletionStandalonePreparationDi
 func (s *ManagedConnectionService) DisposeConnectionDeletionStandalonePreparation(ctx context.Context, auth organization.Authentication,
 	request ConnectionDeletionStandalonePreparationRequest, key identity.IdempotencyKey,
 ) (ConnectionDeletionStandalonePreparationResult, error) {
+	return s.disposeConnectionDeletionStandalonePreparation(ctx, adminDeletionCaller{auth: auth}, request, key)
+}
+
+func (s *ManagedConnectionService) disposeConnectionDeletionStandalonePreparation(ctx context.Context, caller deletionCaller,
+	request ConnectionDeletionStandalonePreparationRequest, key identity.IdempotencyKey,
+) (ConnectionDeletionStandalonePreparationResult, error) {
 	var zero ConnectionDeletionStandalonePreparationResult
 	if ctx == nil || s == nil || s.writer == nil || key == (identity.IdempotencyKey{}) {
 		return zero, ErrInvalidConfiguration
@@ -70,7 +76,7 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionStandalonePreparatio
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{
 		Inventory: request.Scope, ExpectedRevision: request.HoldRevision,
 	})
 	if err != nil {
@@ -89,7 +95,7 @@ func (s *ManagedConnectionService) DisposeConnectionDeletionStandalonePreparatio
 	if err := s.pool.Raw().QueryRow(ctx, standalonePreparationReceiptSQL, args...).Scan(&disposed); err != nil || !disposed {
 		return zero, identity.UnknownCommitError{CommandID: command.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	if err := p.authorizeDeletionDisposition(ctx); err != nil {

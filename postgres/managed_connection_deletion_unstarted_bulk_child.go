@@ -45,11 +45,11 @@ const (
 func (s *ManagedConnectionService) SettleConnectionDeletionUnstartedBulkChild(ctx context.Context,
 	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
 	key identity.IdempotencyKey) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
-	return s.settleConnectionDeletionBulkChild(ctx, auth, scope, key, settleUnstartedChild)
+	return s.settleConnectionDeletionBulkChild(ctx, adminDeletionCaller{auth: auth}, scope, key, settleUnstartedChild)
 }
 
 func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context.Context,
-	auth organization.Authentication, scope ConnectionDeletionUnstartedBulkChildScope,
+	caller deletionCaller, scope ConnectionDeletionUnstartedBulkChildScope,
 	key identity.IdempotencyKey, mode deletionBulkSettlementMode) (ConnectionDeletionUnstartedBulkChildSettlement, error) {
 	var zero ConnectionDeletionUnstartedBulkChildSettlement
 	if ctx == nil || s == nil || s.writer == nil {
@@ -61,7 +61,7 @@ func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	p, err := s.newManagedBulkCleanupWorker(ctx, auth, ConnectionDeletionBulkProgressScope{Inventory: scope.Inventory})
+	p, err := caller.worker(ctx, s, ConnectionDeletionBulkProgressScope{Inventory: scope.Inventory})
 	if err != nil {
 		return zero, err
 	}
@@ -79,7 +79,7 @@ func (s *ManagedConnectionService) settleConnectionDeletionBulkChild(ctx context
 	if err != nil || !stored.settledBy(original.CommandID) {
 		return zero, identity.UnknownCommitError{CommandID: original.CommandID}
 	}
-	if err := p.recheckDisclosure(ctx, auth); err != nil {
+	if err := caller.recheck(ctx, p); err != nil {
 		return zero, err
 	}
 	return ConnectionDeletionUnstartedBulkChildSettlement{ChildID: scope.ChildID, CommandID: original.CommandID}, nil
