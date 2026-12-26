@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add observe-only `scim` and `scim/organization` organization deletion
+  consumers. They name the archived organization's connections that are
+  not yet deleted and acknowledge once the connection deletions settle;
+  they never start or advance a connection deletion.
+
 - Add the closed eight-operation `ConnectionService` contract with typed
   connection lifecycle requests/results and reveal-once credential custody.
 
