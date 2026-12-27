@@ -107,11 +107,23 @@ func (i ConnectionDeletionBulkScope) featureFields() []identity.FeatureField {
 func (s *ManagedConnectionService) AdvanceConnectionDeletionBulkProgress(ctx context.Context, w kernel.Work,
 	owner kernel.FeatureExecutionContributor, command identity.Command, scope ConnectionDeletionBulkProgressScope,
 	current organization.CredentialAuthorityObservation) (ConnectionDeletionBulkProgress, error) {
+	return s.advanceConnectionDeletionBulkProgress(ctx, w, owner, command, scope, func() (identity.CommandBinding, error) {
+		return s.requireConnectionDeletionBulkProgressAuthority(ctx, w, owner, command, scope, current)
+	})
+}
+
+// bulkProgressFence fences the caller's authority for one bulk progress
+// checkpoint in its Work and returns the command's binding.
+type bulkProgressFence func() (identity.CommandBinding, error)
+
+func (s *ManagedConnectionService) advanceConnectionDeletionBulkProgress(ctx context.Context, w kernel.Work,
+	owner kernel.FeatureExecutionContributor, command identity.Command, scope ConnectionDeletionBulkProgressScope,
+	fence bulkProgressFence) (ConnectionDeletionBulkProgress, error) {
 	var zero ConnectionDeletionBulkProgress
 	if err := w.RequireFeatureCommand(ctx, owner, command); err != nil {
 		return zero, err
 	}
-	binding, err := s.requireConnectionDeletionBulkProgressAuthority(ctx, w, owner, command, scope, current)
+	binding, err := fence()
 	if err != nil {
 		return zero, err
 	}
@@ -176,7 +188,14 @@ func nextConnectionDeletionBulkProgress(before ConnectionDeletionBulkProgress, p
 func (s *ManagedConnectionService) RequireConnectionDeletionBulkProgress(ctx context.Context, w kernel.Work,
 	owner kernel.FeatureExecutionContributor, command identity.Command, scope ConnectionDeletionBulkProgressScope,
 	current organization.CredentialAuthorityObservation, after ConnectionDeletionBulkProgress) error {
-	binding, err := s.requireConnectionDeletionBulkProgressAuthority(ctx, w, owner, command, scope, current)
+	return s.requireConnectionDeletionBulkProgress(ctx, w, scope, after, func() (identity.CommandBinding, error) {
+		return s.requireConnectionDeletionBulkProgressAuthority(ctx, w, owner, command, scope, current)
+	})
+}
+
+func (s *ManagedConnectionService) requireConnectionDeletionBulkProgress(ctx context.Context, w kernel.Work,
+	scope ConnectionDeletionBulkProgressScope, after ConnectionDeletionBulkProgress, fence bulkProgressFence) error {
+	binding, err := fence()
 	if err != nil {
 		return err
 	}
@@ -267,7 +286,8 @@ func (s *ManagedConnectionService) RecoverConnectionDeletionBulkProgress(ctx con
 		return kernel.RecoveryUnknown, ErrInvalidConfiguration
 	}
 	binding, registered, transition, err := w.FeatureScope(owner)
-	if err != nil || !matchesConnectionDeletionBulkProgressOwner(scope, binding, registered, transition) {
+	if err != nil || !matchesConnectionDeletionBulkProgressOwner(scope, binding, registered, transition) &&
+		!matchesOrganizationDeletionBulkProgressOwner(scope, binding, registered, transition) {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
@@ -372,3 +392,46 @@ const connectionDeletionBulkProgressInsertSQL = `INSERT INTO scim.connection_del
   SELECT revision FROM scim.connection_delete_bulk_progress
   WHERE cascade_id=$1 AND generation=$2::numeric ORDER BY revision DESC LIMIT 1
  ),0)=$3::bigint ON CONFLICT DO NOTHING`
+
+// requireOrganizationDeletionBulkProgressAuthority fences an organization
+// deletion service actor's bulk progress checkpoint: the exact service
+// record operation and contributor, the connection as record at its
+// unchanged version, a service actor with no user and the checkpoint's own
+// fields. The worker fences the pending organization deletion itself.
+func (s *ManagedConnectionService) requireOrganizationDeletionBulkProgressAuthority(ctx context.Context, w kernel.Work,
+	owner kernel.FeatureExecutionContributor, command identity.Command, scope ConnectionDeletionBulkProgressScope) (identity.CommandBinding, error) {
+	var zero identity.CommandBinding
+	if ctx == nil || s == nil || s.pool == nil || scope.Transition() == (kernel.LifecyclePlan{}) {
+		return zero, ErrInvalidConfiguration
+	}
+	if err := w.RequireFeatureExecutionCommand(ctx, owner, command); err != nil {
+		return zero, err
+	}
+	binding, registered, transition, err := w.FeatureScope(owner)
+	spec, present := command.Feature()
+	c, version := scope.Inventory.Connection, scope.Inventory.AggregateVersion
+	op := organizationDeletionStepOperation("bulk-progress")
+	if err != nil || !present || spec.Binding != binding || spec.Operation != op ||
+		registered != (kernel.FeatureRegistration{Contributor: kernel.SCIMConnectionOrganizationDeletionDescriptor(), Operation: op}) ||
+		transition != (kernel.LifecyclePlan{EventType: organizationDeletionStepEvent("bulk-progress"), BeforeVersion: version, AfterVersion: version}) ||
+		binding.TenantID != c.TenantID || binding.RecordID != string(c.ProviderConnectionID) ||
+		binding.ActorKind != authorization.SubjectServiceAccount || binding.UserID != "" || binding.ActorID == "" ||
+		!matchesConnectionDeletionBulkProgressFields(scope, spec.Fields) {
+		return zero, identity.ForbiddenError{}
+	}
+	if _, ok := owner.(kernel.FeatureCommitContributor); !ok {
+		return zero, identity.ForbiddenError{}
+	}
+	return binding, nil
+}
+
+// matchesOrganizationDeletionBulkProgressOwner reports the organization
+// deletion service actor's bulk progress registration for scope.
+func matchesOrganizationDeletionBulkProgressOwner(scope ConnectionDeletionBulkProgressScope, binding identity.CommandBinding,
+	registered kernel.FeatureRegistration, transition kernel.LifecyclePlan) bool {
+	c, version, op := scope.Inventory.Connection, scope.Inventory.AggregateVersion, organizationDeletionStepOperation("bulk-progress")
+	return binding.TenantID == c.TenantID && binding.RecordID == string(c.ProviderConnectionID) &&
+		binding.ActorKind == authorization.SubjectServiceAccount && binding.UserID == "" && binding.ActorID != "" &&
+		registered == (kernel.FeatureRegistration{Contributor: kernel.SCIMConnectionOrganizationDeletionDescriptor(), Operation: op}) &&
+		transition == (kernel.LifecyclePlan{EventType: organizationDeletionStepEvent("bulk-progress"), BeforeVersion: version, AfterVersion: version})
+}

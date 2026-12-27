@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Add `ManagedConnectionService.WithOrganizationDeletionActor` and
+  `OrganizationDeletionConnectionCascade`: the deployment's organization
+  deletion service actor finishes a deleted organization's SCIM connection
+  deletion through the same cascade steps an administrator runs, once
+  archiving has ended every administrator's authority. Each step requires
+  the actor's authorization for `OrganizationDeletionConnectionDeleteAction`
+  and the organization owner's pending deletion fence, runs as its
+  organization deletion record operation against the connection with no
+  user, and a step that erases or retires connection data runs only while
+  the organization's legal hold is unheld (`ErrOrganizationDeletionHeld`
+  otherwise). Grant the service actor in every material disposition and
+  hold decision policy as well: those policies decide for it as subject.
+  The cascade's command lookups accept those operations beside the
+  administrator's.
+
 - Add observe-only `scim` and `scim/organization` organization deletion
   consumers. They name the archived organization's connections that are
   not yet deleted and acknowledge once the connection deletions settle;

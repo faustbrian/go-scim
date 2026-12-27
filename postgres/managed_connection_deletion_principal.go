@@ -33,11 +33,16 @@ type connectionDeletionPrincipal interface {
 	// recheck confirms after the commit that the caller still holds the
 	// authority it started with.
 	recheck(ctx context.Context, auth organization.Authentication) error
+	// organizationDeletion reports an organization deletion service actor,
+	// whose steps run as its record operations against the connection.
+	organizationDeletion() bool
 }
 
 var _ connectionDeletionPrincipal = managedDeletionActor{}
 
 func (a managedDeletionActor) tenant() identity.TenantID { return a.admin.tenant }
+
+func (managedDeletionActor) organizationDeletion() bool { return false }
 
 func (a managedDeletionActor) subject() (identity.UserID, identity.ActorID, authorization.SubjectKind) {
 	return a.admin.user, identity.ActorID(a.admin.user), authorization.SubjectUser

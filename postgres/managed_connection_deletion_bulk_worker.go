@@ -3,6 +3,7 @@ package scimpostgres
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/faustbrian/go-audit"
@@ -156,6 +157,9 @@ type managedBulkProgressWorker struct {
 }
 
 func (p *managedBulkProgressWorker) Descriptor() kernel.ContributorDescriptor {
+	if p.actor.organizationDeletion() {
+		return kernel.SCIMConnectionOrganizationDeletionDescriptor()
+	}
 	if p.standalonePreparationDisposition != nil {
 		return kernel.SCIMStandalonePreparationDispositionDescriptor()
 	}
@@ -203,6 +207,9 @@ func (p *managedBulkProgressWorker) FeatureOperations() []identity.FeatureOperat
 }
 
 func (p *managedBulkProgressWorker) operation() identity.FeatureOperation {
+	if p.actor.organizationDeletion() {
+		return organizationDeletionStepOperation(p.organizationDeletionStep())
+	}
 	if p.standalonePreparationDisposition != nil {
 		return kernel.SCIMStandalonePreparationDispositionOperation()
 	}
@@ -277,6 +284,9 @@ func (p *managedBulkProgressWorker) binding(id identity.CommandID) identity.Comm
 }
 
 func (p *managedBulkProgressWorker) recordID() string {
+	if p.actor.organizationDeletion() {
+		return string(p.scope.Inventory.Connection.ProviderConnectionID)
+	}
 	if p.ssoAck != nil || p.organizationAck != nil || p.scimAck != nil || p.settlement != nil || p.holdDecision != nil || p.verifierDisposition ||
 		p.mappingDisposition || p.externalIDDisposition != nil || p.bulkPreparationDisposition != nil || p.standalonePreparationDisposition != nil {
 		return string(p.scope.Inventory.Connection.ProviderConnectionID)
@@ -291,6 +301,15 @@ func (p *managedBulkProgressWorker) recordID() string {
 }
 
 func (p *managedBulkProgressWorker) lifecycle() (string, kernel.LifecyclePlan) {
+	if p.actor.organizationDeletion() {
+		// The service actor records every step against the connection at its
+		// unchanged version; settlement records the connection's deletion.
+		version, step := p.scope.Inventory.AggregateVersion, p.organizationDeletionStep()
+		if step == "settle" {
+			return "scim_connection", kernel.LifecyclePlan{EventType: "scim_connection.deleted.v1", BeforeVersion: version, AfterVersion: version + 1}
+		}
+		return "scim_connection", kernel.LifecyclePlan{EventType: organizationDeletionStepEvent(step), BeforeVersion: version, AfterVersion: version}
+	}
 	if p.standalonePreparationDisposition != nil {
 		return "scim_connection_deletion_standalone_preparation", kernel.LifecyclePlan{EventType: "scim.connection_deletion_standalone_preparation.disposed.v1", AfterVersion: 1}
 	}
@@ -369,7 +388,7 @@ func (p *managedBulkProgressWorker) plan(c *kernel.Coordinator, b identity.Comma
 		return kernel.CommandPlan{}, identity.UnavailableError{}
 	}
 	record, err := builder.Build(audit.RecordInput{OccurredAt: p.input.At, Action: b.OperationID, Outcome: audit.OutcomeSucceeded,
-		Actor:   audit.ActorInput{Kind: audit.ActorHuman, ID: string(b.ActorID)},
+		Actor:   audit.ActorInput{Kind: p.auditActorKind(), ID: string(b.ActorID)},
 		Subject: audit.SubjectInput{Type: subject, ID: b.RecordID},
 		Context: audit.ContextInput{TenantID: string(b.TenantID), CorrelationID: b.CorrelationID},
 		Policy:  audit.PolicyMetadata{PolicyID: b.PolicyID, Version: strconv.FormatUint(b.PolicyVersion, 10)},
@@ -478,7 +497,15 @@ func (p *managedBulkProgressWorker) ApplyFeature(ctx context.Context, w kernel.W
 		}
 		return p.receipt(), nil
 	}
-	next, err := p.service.AdvanceConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization)
+	var next ConnectionDeletionBulkProgress
+	var err error
+	if p.actor.organizationDeletion() {
+		next, err = p.service.advanceConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, func() (identity.CommandBinding, error) {
+			return p.service.requireOrganizationDeletionBulkProgressAuthority(ctx, w, p, command, p.scope)
+		})
+	} else {
+		next, err = p.service.AdvanceConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization)
+	}
 	if err != nil {
 		return identity.FeatureReceipt{}, err
 	}
@@ -542,7 +569,7 @@ func (p *managedBulkProgressWorker) CheckFeatureCommit(ctx context.Context, w ke
 			return err
 		}
 	} else {
-		if err := p.service.RequireConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization, p.result); err != nil {
+		if err := p.requireBulkProgress(ctx, w, command); err != nil {
 			return err
 		}
 	}
@@ -652,4 +679,85 @@ func (p *managedBulkProgressWorker) execute(ctx context.Context, c *kernel.Coord
 		}
 	}
 	return identity.UnknownCommitError{CommandID: binding.CommandID}
+}
+
+// organizationDeletionStep names the step this worker runs, as the
+// organization deletion operations name it.
+func (p *managedBulkProgressWorker) organizationDeletionStep() string {
+	switch {
+	case p.standalonePreparationDisposition != nil:
+		return "dispose-standalone-preparation"
+	case p.bulkPreparationDisposition != nil:
+		return "dispose-bulk-preparations"
+	case p.externalIDDisposition != nil:
+		return "dispose-external-ids"
+	case p.mappingDisposition:
+		return "dispose-mappings"
+	case p.verifierDisposition:
+		return "dispose-verifier"
+	case p.holdDecision != nil:
+		return "hold-decision"
+	case p.scimAck != nil:
+		return "scim-ack"
+	case p.settlement != nil:
+		return "settle"
+	case p.organizationAck != nil:
+		return "organization-ack"
+	case p.ssoAck != nil:
+		return "sso-ack"
+	case p.auditAck != nil:
+		return "audit-ack"
+	case p.abortedChild:
+		return "bulk-child-settle-aborted"
+	case p.child != nil:
+		return "bulk-child-settle-unstarted"
+	}
+	return "bulk-progress"
+}
+
+// erasesConnectionData reports whether the step erases or finally retires
+// connection data, which an organization deletion runs only while unheld.
+// The hold decision records the connection unheld, so it needs it too.
+func (p *managedBulkProgressWorker) erasesConnectionData() bool {
+	switch p.organizationDeletionStep() {
+	case "dispose-standalone-preparation", "dispose-bulk-preparations", "dispose-external-ids", "dispose-mappings", "dispose-verifier",
+		"hold-decision", "bulk-child-settle-aborted", "bulk-child-settle-unstarted", "settle":
+		return true
+	}
+	return false
+}
+
+func (p *managedBulkProgressWorker) auditActorKind() audit.ActorKind {
+	if p.actor.organizationDeletion() {
+		return audit.ActorService
+	}
+	return audit.ActorHuman
+}
+
+// organizationDeletionStepOperation is the organization deletion record
+// operation of step.
+func organizationDeletionStepOperation(step string) identity.FeatureOperation {
+	for _, op := range identity.SCIMConnectionOrganizationDeletionOperations() {
+		if op.OperationID == "identity.scim.connection-delete.organization-deletion."+step {
+			return op
+		}
+	}
+	return identity.FeatureOperation{}
+}
+
+// organizationDeletionStepEvent is the lifecycle event the kernel registers
+// for an organization deletion step between admission and settlement.
+func organizationDeletionStepEvent(step string) string {
+	return "scim.connection.organization_deletion." + strings.ReplaceAll(step, "-", "_") + ".v1"
+}
+
+// requireBulkProgress rechecks the checkpoint at the commit fence under the
+// worker's principal.
+func (p *managedBulkProgressWorker) requireBulkProgress(ctx context.Context, w kernel.Work, command identity.Command) error {
+	if p.actor.organizationDeletion() {
+		return p.service.requireConnectionDeletionBulkProgress(ctx, w, p.scope, p.result, func() (identity.CommandBinding, error) {
+			return p.service.requireOrganizationDeletionBulkProgressAuthority(ctx, w, p, command, p.scope)
+		})
+	}
+	return p.service.RequireConnectionDeletionBulkProgress(ctx, w, p, command, p.scope, p.input.Authority.Organization, p.result)
 }

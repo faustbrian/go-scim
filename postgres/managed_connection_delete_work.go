@@ -140,7 +140,7 @@ const managedDeleteReadSettledAdmissionSQL = `SELECT d.terminal_command_id,d.ter
  JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)
  JOIN identity.commands j ON j.tenant_id=d.tenant_id
   AND j.command_id=decode(translate(d.terminal_command_id,'-_','+/')||'==','base64')
-  AND j.purpose='identity.scim.connection-delete.settle' AND j.state='committed'
+  AND j.purpose IN('identity.scim.connection-delete.settle','identity.scim.connection-delete.organization-deletion.settle') AND j.state='committed'
   AND j.terminal_class='committed' AND j.result_version=1 AND j.result IS NOT NULL AND j.command_plan IS NOT NULL
  JOIN identity.identity_command_id_claims k ON k.command_id=j.command_id AND k.tenant_id=j.tenant_id
   AND k.purpose=j.purpose AND NOT k.retired AND octet_length(k.fingerprint)=32 AND k.fingerprint_key_version>0

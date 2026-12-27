@@ -34,7 +34,7 @@ const connectionDeletionSettlementLockSQL = `SELECT d.command_id,c.effect_digest
 
 const connectionDeletionSettlementOriginalEventSQL = `SELECT d.command_id,e.payload,o.canonical_sha256
  FROM scim.connection_delete_cascades d
- JOIN identity.commands j ON j.tenant_id=d.tenant_id AND j.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64') AND j.state='committed' AND j.purpose='identity.scim.connection-delete'
+ JOIN identity.commands j ON j.tenant_id=d.tenant_id AND j.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64') AND j.state='committed' AND j.purpose IN('identity.scim.connection-delete','identity.scim.connection-delete.organization-deletion.admit')
  JOIN public.identity_outbox_bindings o ON o.tenant_id=d.tenant_id AND o.command_id=j.command_id AND o.effect_id=d.trigger_event_id AND o.event_index=0
  JOIN public.outbox_messages e ON e.id=o.effect_id AND e.topic='scim_connection.deletion_requested.v1' AND e.payload_version=1` + connectionDeletionSettlementAdmissionWhere
 
@@ -48,10 +48,10 @@ const connectionDeletionSettlementProducerCommandsSQL = `SELECT EXISTS(SELECT 1
  JOIN scim.connection_delete_sso_acknowledgements x USING(cascade_id,generation)
  JOIN scim.connection_delete_audit_acknowledgements a USING(cascade_id,generation)
  JOIN scim.connection_delete_bulk_progress b ON b.cascade_id=d.cascade_id AND b.generation=d.generation AND b.revision=o.bulk_revision AND b.exhausted
- JOIN identity.commands js ON js.tenant_id=d.tenant_id AND js.command_id=decode(translate(s.applied_command_id,'-_','+/')||'==','base64') AND js.state='committed' AND js.purpose='identity.scim.connection-delete.scim-ack'
- JOIN identity.commands jo ON jo.tenant_id=d.tenant_id AND jo.command_id=decode(translate(o.applied_command_id,'-_','+/')||'==','base64') AND jo.state='committed' AND jo.purpose='identity.scim.connection-delete.organization-ack'
- JOIN identity.commands jx ON jx.tenant_id=d.tenant_id AND jx.command_id=decode(translate(x.applied_command_id,'-_','+/')||'==','base64') AND jx.state='committed' AND jx.purpose='identity.scim.connection-delete.sso-ack'
- JOIN identity.commands ja ON ja.tenant_id=d.tenant_id AND ja.command_id=decode(translate(a.applied_command_id,'-_','+/')||'==','base64') AND ja.state='committed' AND ja.purpose='identity.scim.connection-delete.audit-ack'` + connectionDeletionSettlementAdmissionWhere + `)`
+ JOIN identity.commands js ON js.tenant_id=d.tenant_id AND js.command_id=decode(translate(s.applied_command_id,'-_','+/')||'==','base64') AND js.state='committed' AND js.purpose IN('identity.scim.connection-delete.scim-ack','identity.scim.connection-delete.organization-deletion.scim-ack')
+ JOIN identity.commands jo ON jo.tenant_id=d.tenant_id AND jo.command_id=decode(translate(o.applied_command_id,'-_','+/')||'==','base64') AND jo.state='committed' AND jo.purpose IN('identity.scim.connection-delete.organization-ack','identity.scim.connection-delete.organization-deletion.organization-ack')
+ JOIN identity.commands jx ON jx.tenant_id=d.tenant_id AND jx.command_id=decode(translate(x.applied_command_id,'-_','+/')||'==','base64') AND jx.state='committed' AND jx.purpose IN('identity.scim.connection-delete.sso-ack','identity.scim.connection-delete.organization-deletion.sso-ack')
+ JOIN identity.commands ja ON ja.tenant_id=d.tenant_id AND ja.command_id=decode(translate(a.applied_command_id,'-_','+/')||'==','base64') AND ja.state='committed' AND ja.purpose IN('identity.scim.connection-delete.audit-ack','identity.scim.connection-delete.organization-deletion.audit-ack')` + connectionDeletionSettlementAdmissionWhere + `)`
 
 const connectionDeletionSettlementConnectionUpdateSQL = `UPDATE scim.connections SET state='deleted',version=$5::numeric,command_id=$6,effect_digest=$7
  WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 AND version=$8::numeric

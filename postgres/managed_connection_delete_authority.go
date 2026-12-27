@@ -8,6 +8,7 @@ import (
 	kernel "github.com/faustbrian/go-identity/postgres"
 	sessionpg "github.com/faustbrian/go-identity/session/postgres"
 	organization "github.com/faustbrian/go-organization"
+	organizationpg "github.com/faustbrian/go-organization/postgres"
 )
 
 // Retain only expected native authority and the original deadline, not the
@@ -22,6 +23,10 @@ type managedDeleteAuthority struct {
 	ReadStartedAt      time.Time
 	SessionValidUntil  time.Time
 	ValidUntil         time.Time
+	// OrganizationDeletion is the organization owner's pending deletion an
+	// organization deletion service actor runs under; nil for an
+	// administrator, whose retained authority it leaves unchanged.
+	OrganizationDeletion *organizationpg.DeletionPendingObservation `json:",omitempty"`
 }
 
 type managedDeletionActor struct {

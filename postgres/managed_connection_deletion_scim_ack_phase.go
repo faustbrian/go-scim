@@ -25,7 +25,7 @@ const connectionDeletionSCIMOriginalSQL = `SELECT d.command_id FROM scim.connect
 // reads the original admission and checkpoint, not a possibly pruned payload.
 const connectionDeletionSCIMPendingSQL = `SELECT d.command_id,e.payload,o.canonical_sha256 FROM scim.connection_delete_cascades d
  JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
- JOIN identity.commands j ON j.tenant_id=d.tenant_id AND j.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64') AND j.state='committed' AND j.purpose='identity.scim.connection-delete'
+ JOIN identity.commands j ON j.tenant_id=d.tenant_id AND j.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64') AND j.state='committed' AND j.purpose IN('identity.scim.connection-delete','identity.scim.connection-delete.organization-deletion.admit')
  JOIN public.identity_outbox_bindings o ON o.tenant_id=d.tenant_id AND o.command_id=j.command_id AND o.effect_id=d.trigger_event_id AND o.event_index=0
  JOIN public.outbox_messages e ON e.id=o.effect_id AND e.topic='scim_connection.deletion_requested.v1' AND e.payload_version=1` + connectionDeletionHoldAdmissionWhere + `
  AND d.state='pending' AND c.state='deletion-pending' AND c.version=d.aggregate_version AND c.command_id=d.command_id

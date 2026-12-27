@@ -21,7 +21,7 @@ const connectionDeletionSettlementResultSQL = `SELECT d.terminal_command_id,d.te
  AND c.credential_digest IS NULL AND m.mappings IS NULL
  AND EXISTS(SELECT 1 FROM identity.commands j WHERE j.tenant_id=d.tenant_id
   AND j.command_id=decode(translate(d.terminal_command_id,'-_','+/')||'==','base64')
-  AND j.state='committed' AND j.purpose='identity.scim.connection-delete.settle' AND j.result IS NOT NULL)
+  AND j.state='committed' AND j.purpose IN('identity.scim.connection-delete.settle','identity.scim.connection-delete.organization-deletion.settle') AND j.result IS NOT NULL)
  AND EXISTS(SELECT 1 FROM public.identity_outbox_bindings o WHERE o.tenant_id=d.tenant_id
   AND o.command_id=decode(translate(d.terminal_command_id,'-_','+/')||'==','base64')
   AND o.effect_id=d.terminal_event_id AND o.event_index=0),d.command_id
