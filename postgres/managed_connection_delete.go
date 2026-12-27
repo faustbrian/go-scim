@@ -67,7 +67,20 @@ func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	p := &managedDeletePhase{service: s, writer: s.writer(), selector: r.Selector, admin: admin, view: view, cookie: cookie}
+	p := &managedDeletePhase{service: s, writer: s.writer(), selector: r.Selector, admin: admin, view: view, cookie: cookie,
+		actor: managedDeletionActor{service: s, writer: s.writer(), admin: admin, view: view}, organization: view.Organization.ID}
+	return s.admitConnectionDeletion(ctx, p, cookie, func(ctx context.Context) error {
+		if err := s.recheckManagedAdminTransport(ctx, r.Authentication, admin, view, managedDeletePermission, kind); err != nil {
+			return err
+		}
+		return requireManagedTokenRevokeFreshness(admin, time.Now().UTC())
+	})
+}
+
+// admitConnectionDeletion runs the admission phase p for its principal and
+// rechecks that principal before disclosing the original result.
+func (s *ManagedConnectionService) admitConnectionDeletion(ctx context.Context, p *managedDeletePhase, cookie *managedCookieAuthority, recheck func(context.Context) error) (scim.ConnectionDeleteResult, error) {
+	var zero scim.ConnectionDeleteResult
 	p.keys = p.writer.keys
 	namespace := sha256.Sum256([]byte("scim-managed-connection-delete-v1\x00" + p.keys.Namespace))
 	p.keys.Namespace = "scim-connection-delete-" + base64.RawURLEncoding.EncodeToString(namespace[:])
@@ -76,8 +89,8 @@ func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r Conne
 		return zero, identity.UnavailableError{}
 	}
 	fields := []identity.FeatureField{
-		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(r.Selector.ConnectionID)}},
-		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: r.Selector.ExpectedVersion}},
+		{Name: "connection", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.selector.ConnectionID)}},
+		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: p.selector.ExpectedVersion}},
 		{Name: "configuration", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: p.writer.config.Provisioning.ConfigurationID}},
 	}
 	// Keep one canonical selector across transports so changing channels
@@ -89,7 +102,7 @@ func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	selectorBytes, err := json.Marshal(r.Selector)
+	selectorBytes, err := json.Marshal(p.selector)
 	if err != nil {
 		return zero, identity.UnavailableError{}
 	}
@@ -98,7 +111,7 @@ func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	b, wire, err := coordinator.ResolvePreparedCanonicalRequest(ctx, p.requestScope(), selector, nil, intent, p.caller("identity.request-admission", managedDeleteAction), p.registration(), p)
+	b, wire, err := coordinator.ResolvePreparedCanonicalRequest(ctx, p.requestScope(), selector, nil, intent, p.caller("identity.request-admission", p.operation().OperationID), p.registration(), p)
 	defer clear(wire)
 	if err != nil {
 		if p.preparationErr != nil {
@@ -116,10 +129,7 @@ func (s *ManagedConnectionService) connectionDelete(ctx context.Context, r Conne
 	if err != nil {
 		return zero, err
 	}
-	if err := s.recheckManagedAdminTransport(ctx, r.Authentication, admin, view, managedDeletePermission, kind); err != nil {
-		return zero, err
-	}
-	if err := requireManagedTokenRevokeFreshness(admin, time.Now().UTC()); err != nil {
+	if err := recheck(ctx); err != nil {
 		return zero, err
 	}
 	return result, nil

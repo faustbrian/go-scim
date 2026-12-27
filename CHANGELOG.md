@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add `OrganizationDeletionConnectionCascade.AdmitConnection`: the
+  organization deletion service actor admits a deleted organization's SCIM
+  connection deletion itself, under its authorization and the owner's
+  pending deletion fence, disabling the connection and recording its
+  deletion request as the service admission with no user. The cascade's
+  acknowledgements accept that deletion request beside the
+  administrator's, and only with no user.
+
 - Add `ManagedConnectionService.WithOrganizationDeletionActor` and
   `OrganizationDeletionConnectionCascade`: the deployment's organization
   deletion service actor finishes a deleted organization's SCIM connection

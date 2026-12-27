@@ -41,8 +41,7 @@ func (a managedDeletionActor) organizationQuery() organization.CredentialAuthori
 }
 
 func (p *managedDeletePhase) captureAuthority(ctx context.Context) (managedDeleteAuthority, error) {
-	a := managedDeletionActor{service: p.service, writer: p.writer, admin: p.admin, view: p.view}
-	return a.captureAuthority(ctx, p.binding(managedDeleteInput{Scope: p.currentScope()}))
+	return p.actor.captureAuthority(ctx, p.binding(managedDeleteInput{Scope: p.currentScope()}))
 }
 
 func (a managedDeletionActor) captureAuthority(ctx context.Context, binding identity.CommandBinding) (managedDeleteAuthority, error) {
@@ -76,8 +75,7 @@ func (a managedDeletionActor) captureAuthority(ctx context.Context, binding iden
 }
 
 func (p *managedDeletePhase) requireAuthority(ctx context.Context, w kernel.Work) error {
-	a := managedDeletionActor{service: p.service, writer: p.writer, admin: p.admin, view: p.view}
-	return a.requireAuthority(ctx, w, p, p.binding(p.input), p.input.At, p.input.Authority, p.cookie)
+	return p.actor.requireAuthority(ctx, w, p, p.binding(p.input), p.input.At, p.input.Authority, p.cookie)
 }
 
 func (a managedDeletionActor) requireAuthority(ctx context.Context, w kernel.Work, owner kernel.FeatureExecutionContributor,

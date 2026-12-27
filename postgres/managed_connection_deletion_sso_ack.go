@@ -223,7 +223,7 @@ func readDeletionSSOOriginal(ctx context.Context, rows connectionInventoryRows, 
 	}
 	canonical, err := json.Marshal(event)
 	if err != nil || !bytes.Equal(canonical, wire) || event.Profile != "identity-lifecycle-v1" || event.ID != scope.TriggerEventID || event.CommandID != id ||
-		event.TenantID != scope.Connection.TenantID || event.OperationID != managedDeleteAction || event.EventType != managedDeleteEvent ||
+		event.TenantID != scope.Connection.TenantID || !connectionDeletionTriggerLineage(event) || event.EventType != managedDeleteEvent ||
 		event.EventIndex != 0 || event.SubjectType != "scim_connection" || event.SubjectID != string(scope.Connection.ProviderConnectionID) ||
 		event.BeforeVersion != strconv.FormatUint(scope.AggregateVersion-1, 10) || event.AfterVersion != strconv.FormatUint(scope.AggregateVersion, 10) || event.CascadeID != identity.CascadeID(scope.CascadeID) ||
 		event.Generation != strconv.FormatUint(scope.Generation, 10) {
@@ -344,4 +344,17 @@ func (p *managedBulkProgressWorker) readDeletionSSOCheckpoint(ctx context.Contex
 		return zero, false, identity.UnavailableError{}
 	}
 	return ConnectionDeletionSSOAcknowledgement{CommandID: id, Acknowledgement: ack}, true, nil
+}
+
+// connectionDeletionTriggerLineage reports whether the deletion request was
+// recorded by the administrator's managed deletion, naming its user, or by
+// the organization deletion service actor's admission, naming no user.
+func connectionDeletionTriggerLineage(event connectionDeletionSSOTrigger) bool {
+	switch event.OperationID {
+	case managedDeleteAction:
+		return event.UserID != ""
+	case organizationDeletionStepOperation("admit").OperationID:
+		return event.UserID == ""
+	}
+	return false
 }

@@ -9,11 +9,13 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/faustbrian/go-authorization/v3"
 	identity "github.com/faustbrian/go-identity"
 	organization "github.com/faustbrian/go-organization"
 	database "github.com/faustbrian/go-postgres"
+	scim "github.com/faustbrian/go-scim"
 )
 
 const organizationDeletionTestActor identity.ActorID = "organization-deletion-reconciler"
@@ -41,11 +43,22 @@ func (p organizationDeletionTestPolicy) Decide(ctx context.Context, c authorizat
 // decided unheld and one cascade generation admitted and unclosed.
 func admitOrganizationDeletionForSCIM(t *testing.T, v *managedDeletionVerifierFixture) OrganizationDeletion {
 	t.Helper()
+	return admitOrganizationDeletionFor(t, v.f, v.scope.Connection.TenantID, v.scope.Connection.OrganizationID)
+}
+
+func admitOrganizationDeletionFor(t *testing.T, f *managedConnectionAdminFixture, tenant identity.TenantID, org organization.ID) OrganizationDeletion {
+	t.Helper()
 	cascade, err := organization.NewCascadeID()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := v.scope.Connection
+	c := struct {
+		TenantID       identity.TenantID
+		OrganizationID organization.ID
+	}{tenant, org}
+	v := struct {
+		f *managedConnectionAdminFixture
+	}{f}
 	if _, err := v.f.pool.Raw().Exec(v.f.ctx, `CREATE TABLE organization.deletion_cascades(tenant_id text NOT NULL,organization_id text NOT NULL,cascade_id text NOT NULL,generation numeric NOT NULL,status smallint NOT NULL);
  CREATE TABLE organization.deletion_closures(tenant_id text NOT NULL,organization_id text NOT NULL);
  ALTER TABLE organization.organizations ADD COLUMN deletion_legal_hold boolean, ADD COLUMN deletion_legal_hold_version numeric`); err != nil {
@@ -179,5 +192,93 @@ func assertOrganizationDeletionSettlementEffects(t *testing.T, v *managedDeletio
  (SELECT count(*) FROM identity.commands WHERE purpose='identity.scim.connection-delete.settle')`, settle).Scan(&terminals, &commands, &audits, &events, &human); err != nil ||
 		terminals != want || commands != want || audits != want || events != want || human != 0 {
 		t.Fatal("the service terminal state, receipt, audit and event did not commit exactly once", terminals, commands, audits, events, human, err)
+	}
+}
+
+// The organization deletion service actor admits a deleted organization's
+// connection deletion itself: the administrator's admission is refused once
+// the organization is archived, the service actor's admission disables the
+// connection and records its deletion request as the service admission with
+// no user, and its audit acknowledgement proves that retained original
+// admission through the kernel's original-audit evidence.
+func TestOrganizationDeletionServiceActorAdmitsAndAuditsAConnectionDeletion(t *testing.T) {
+	f := newManagedConnectionAdminFixture(t)
+	base, _ := newManagedConnectionWriteFixture(t, f)
+	installManagedDeletionAdmissionFixture(t, f.nativeFixture)
+	installSource(t, f.ctx, f.pool, ConnectionDeletionAuditAcknowledgementMigrationSource{Version: 79})
+	created, err := base.ConnectionCreate(f.ctx, managedConnectionCreateRequest(t, f, "service-delete-provider", "service-delete-create"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selector := scim.ConnectionDeleteRequest{ConnectionID: created.Connection.Scope().ProviderConnectionID, ExpectedVersion: created.Connection.Version()}
+	deletion := admitOrganizationDeletionFor(t, f, created.Connection.Scope().TenantID, created.Connection.Scope().OrganizationID)
+	if _, err := base.ConnectionDelete(f.ctx, ConnectionDeleteRequest{Authentication: f.admin, Selector: selector}); err == nil {
+		t.Fatal("an administrator admitted the deletion of an archived organization's connection")
+	}
+	key, err := identity.NewLifecycleAcknowledgementEvidenceKey(7, [32]byte{0x51, 0x84, 0x29})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := base.WithConnectionDeletionAuditAcknowledgements(7, map[uint32]identity.LifecycleAcknowledgementEvidenceKey{7: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cascade, err := service.WithOrganizationDeletionActor(organizationDeletionTestActor, organizationDeletionTestPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope().TenantID, selector)
+	if err != nil || admitted.Validate() != nil {
+		t.Fatal("the service actor did not admit the connection deletion", err)
+	}
+	again, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope().TenantID, selector)
+	if err != nil || !reflect.DeepEqual(again, admitted) {
+		t.Fatal("the service admission replay changed", err)
+	}
+	scope := ConnectionDeletionBulkScope{Connection: created.Connection.Scope(), CascadeID: admitted.Deletion.Cascade.CascadeID, Generation: admitted.Deletion.Cascade.Generation}
+	var purpose string
+	var wire []byte
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT d.aggregate_version,d.trigger_event_id,j.purpose,e.payload FROM scim.connection_delete_cascades d
+ JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
+ JOIN identity.commands j ON j.command_id=decode(translate(d.command_id,'-_','+/')||'==','base64')
+ JOIN public.outbox_messages e ON e.id=d.trigger_event_id AND e.topic='scim_connection.deletion_requested.v1'
+ WHERE d.cascade_id=$1 AND d.generation=$2 AND c.state='deletion-pending'`, string(scope.CascadeID), scope.Generation).Scan(&scope.AggregateVersion, &scope.TriggerEventID, &purpose, &wire); err != nil ||
+		purpose != "identity.scim.connection-delete.organization-deletion.admit" {
+		t.Fatal("the service admission did not disable the connection as its record operation", purpose, err)
+	}
+	var event connectionDeletionSSOTrigger
+	if err := json.Unmarshal(wire, &event); err != nil || event.UserID != "" || event.OperationID != purpose {
+		t.Fatal("the deletion request named a user or another operation", event, err)
+	}
+	ack, err := cascade.AcknowledgeAudit(f.ctx, deletion, ConnectionDeletionAuditScope(scope), managedDeletionAuditRequestKey(t, "service-audit"))
+	if err != nil || ack.CommandID == "" || ack.Acknowledgement.Record().Status != identity.LifecycleAcknowledgementApplied {
+		t.Fatal("the service actor's audit acknowledgement did not prove the service admission", err)
+	}
+	// The SSO acknowledgement reads the service admission's deletion request
+	// through the cascade's trigger reader.
+	installSource(t, f.ctx, f.pool, ConnectionDeletionSSOAcknowledgementMigrationSource{Version: 80})
+	ssoKey, err := identity.NewLifecycleAcknowledgementEvidenceKey(7, [32]byte{0x68, 0x27, 0x91})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at time.Time
+	if err := f.pool.Raw().QueryRow(f.ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := identity.SealLifecycleAcknowledgementV1(managedDeletionSSOProofSpec(scope, at), ssoKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSSO, err := service.WithConnectionDeletionSSOAcknowledgements(map[uint32]identity.LifecycleAcknowledgementEvidenceKey{7: ssoKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ssoCascade, err := withSSO.WithOrganizationDeletionActor(organizationDeletionTestActor, organizationDeletionTestPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sso, err := ssoCascade.ApplySSOAcknowledgement(f.ctx, deletion, scope, proof, managedDeletionAuditRequestKey(t, "service-sso"))
+	if err != nil || sso.CommandID == "" {
+		t.Fatal("the SSO acknowledgement did not read the service admission's deletion request", err)
 	}
 }

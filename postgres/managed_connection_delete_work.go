@@ -56,7 +56,7 @@ func (p *managedDeletePhase) requireKnownCommit(result identity.CommandResult) e
 	default:
 		return identity.UnknownCommitError{CommandID: p.input.CommandID}
 	}
-	want := identity.FeatureReceipt{Operation: managedConnectionDeleteOperation(), BeforeVersion: p.input.ExpectedVersion, AfterVersion: p.input.ExpectedVersion + 1}
+	want := identity.FeatureReceipt{Operation: p.operation(), BeforeVersion: p.input.ExpectedVersion, AfterVersion: p.input.ExpectedVersion + 1}
 	if result.Feature == nil || *result.Feature != want {
 		return identity.UnknownCommitError{CommandID: p.input.CommandID}
 	}
@@ -235,7 +235,7 @@ func (p *managedDeletePhase) ApplyFeature(ctx context.Context, w kernel.Work, co
 		return zero, identity.UnavailableError{}
 	}
 	p.eventID = eventID
-	return identity.FeatureReceipt{Operation: managedConnectionDeleteOperation(), BeforeVersion: x.ExpectedVersion, AfterVersion: x.ExpectedVersion + 1}, nil
+	return identity.FeatureReceipt{Operation: p.operation(), BeforeVersion: x.ExpectedVersion, AfterVersion: x.ExpectedVersion + 1}, nil
 }
 
 func (p *managedDeletePhase) CheckFeatureCommit(ctx context.Context, w kernel.Work, command identity.Command) error {
@@ -266,7 +266,7 @@ func (p *managedDeletePhase) checkOriginal(ctx context.Context, w kernel.Work) e
 	if !now.Before(p.input.Authority.ValidUntil) {
 		return identity.ForbiddenError{}
 	}
-	return requireManagedTokenRevokeFreshness(p.admin, now)
+	return p.actor.fresh(now)
 }
 
 func (p *managedDeletePhase) RecoverParticipant(ctx context.Context, w kernel.RecoveryWork) (kernel.RecoveryStatus, error) {

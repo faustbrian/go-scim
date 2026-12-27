@@ -41,12 +41,17 @@ type managedDeleteInput struct {
 }
 
 type managedDeletePhase struct {
-	service        *ManagedConnectionService
-	writer         *managedConnectionWriter
-	selector       scim.ConnectionDeleteRequest
-	admin          managedAdmin
-	view           organization.View
-	cookie         *managedCookieAuthority
+	service  *ManagedConnectionService
+	writer   *managedConnectionWriter
+	selector scim.ConnectionDeleteRequest
+	admin    managedAdmin
+	view     organization.View
+	cookie   *managedCookieAuthority
+	// actor is who admits the deletion: the administrator, or the
+	// organization deletion service actor; organization is the
+	// connection's organization.
+	actor          connectionDeletionPrincipal
+	organization   organization.ID
 	keys           kernel.RequestKeyConfig
 	registry       *kernel.ContributorRegistry
 	input          managedDeleteInput
@@ -56,12 +61,37 @@ type managedDeletePhase struct {
 	preparationErr error
 }
 
-func (*managedDeletePhase) Descriptor() kernel.ContributorDescriptor {
+func (p *managedDeletePhase) Descriptor() kernel.ContributorDescriptor {
+	if p.organizationDeletion() {
+		return kernel.SCIMConnectionOrganizationDeletionDescriptor()
+	}
 	return kernel.ContributorDescriptor{Owner: "scim/postgres", ContractID: "identity.scim.managed-connection-delete", Version: 1}
 }
 
-func (*managedDeletePhase) FeatureOperations() []identity.FeatureOperation {
-	return []identity.FeatureOperation{managedConnectionDeleteOperation()}
+func (p *managedDeletePhase) FeatureOperations() []identity.FeatureOperation {
+	return []identity.FeatureOperation{p.operation()}
+}
+
+func (p *managedDeletePhase) organizationDeletion() bool {
+	return p.actor != nil && p.actor.organizationDeletion()
+}
+
+// operation is the administrator's managed deletion, or the organization
+// deletion service actor's admission record operation.
+func (p *managedDeletePhase) operation() identity.FeatureOperation {
+	if p.organizationDeletion() {
+		return organizationDeletionStepOperation("admit")
+	}
+	return managedConnectionDeleteOperation()
+}
+
+// auditEvent is the admission's audit event: the administrator's protected
+// action, or the service actor's record operation.
+func (p *managedDeletePhase) auditEvent() string {
+	if p.organizationDeletion() {
+		return p.operation().OperationID
+	}
+	return managedDeleteAudit
 }
 
 func managedConnectionDeleteOperation() identity.FeatureOperation {
@@ -69,7 +99,7 @@ func managedConnectionDeleteOperation() identity.FeatureOperation {
 }
 
 func (p *managedDeletePhase) registration() kernel.FeatureRegistration {
-	return kernel.FeatureRegistration{Contributor: p.Descriptor(), Operation: managedConnectionDeleteOperation()}
+	return kernel.FeatureRegistration{Contributor: p.Descriptor(), Operation: p.operation()}
 }
 
 func (p *managedDeletePhase) lifecycle() kernel.LifecyclePlan {
@@ -77,16 +107,18 @@ func (p *managedDeletePhase) lifecycle() kernel.LifecyclePlan {
 }
 
 func (p *managedDeletePhase) requestScope() kernel.RequestKeyScope {
-	return kernel.RequestKeyScope{TenantID: p.admin.tenant, ActorID: identity.ActorID(p.admin.user), ActorKind: authorization.SubjectUser, Method: "POST", RouteID: managedDeleteAction}
+	_, actor, kind := p.actor.subject()
+	return kernel.RequestKeyScope{TenantID: p.actor.tenant(), ActorID: actor, ActorKind: kind, Method: "POST", RouteID: p.operation().OperationID}
 }
 
 func (p *managedDeletePhase) currentScope() scim.ConnectionScope {
-	return scim.ConnectionScope{TenantID: p.admin.tenant, OrganizationID: p.view.Organization.ID, ProviderConnectionID: p.selector.ConnectionID}
+	return scim.ConnectionScope{TenantID: p.actor.tenant(), OrganizationID: p.organization, ProviderConnectionID: p.selector.ConnectionID}
 }
 
 func (p *managedDeletePhase) caller(resourceType, target string) authorization.DecisionContext {
+	_, actor, kind := p.actor.subject()
 	return authorization.DecisionContext{PolicyRevision: authorization.Revision(p.service.config.PolicyVersion), Request: authorization.Request{
-		Subject: authorization.Subject{Kind: authorization.SubjectUser, ID: authorization.SubjectID(p.admin.user)}, Tenant: authorization.TenantID(p.admin.tenant), Action: managedDeleteAction,
+		Subject: authorization.Subject{Kind: kind, ID: authorization.SubjectID(actor)}, Tenant: authorization.TenantID(p.actor.tenant()), Action: authorization.Action(p.operation().OperationID),
 		Resource: authorization.Resource{Type: authorization.ResourceType(resourceType), ID: authorization.ResourceID(target)}, Environment: authorization.Environment{Time: time.Now().UTC()},
 	}}
 }
@@ -143,7 +175,7 @@ func (p *managedDeletePhase) PrepareRequestKey(ctx context.Context, b kernel.Req
 		return nil, err
 	}
 	x.At = time.Now().UTC().Truncate(time.Microsecond)
-	if err := requireManagedTokenRevokeFreshness(p.admin, x.At); err != nil {
+	if err := p.actor.fresh(x.At); err != nil {
 		return nil, err
 	}
 	plain, err := json.Marshal(x)
@@ -206,7 +238,7 @@ func (p *managedDeletePhase) openInput(ctx context.Context, b kernel.RequestKeyP
 	canonical, err := json.Marshal(x)
 	defer clear(canonical)
 	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID ||
-		x.Scope.TenantID != p.admin.tenant || x.Scope.OrganizationID != p.view.Organization.ID || x.Scope.ProviderConnectionID != p.selector.ConnectionID ||
+		x.Scope.TenantID != p.actor.tenant() || x.Scope.OrganizationID != p.organization || x.Scope.ProviderConnectionID != p.selector.ConnectionID ||
 		!configuredID(string(x.Scope.ProviderID)) || x.ExpectedVersion != p.selector.ExpectedVersion || (x.PreviousState != "active" && x.PreviousState != "revoked") ||
 		x.PreviousEffect == ([32]byte{}) || x.At.IsZero() || !x.Authority.ValidUntil.After(x.At) {
 		return bad()
@@ -229,8 +261,9 @@ func (p *managedDeletePhase) RestoreRequestKey(ctx context.Context, b kernel.Req
 }
 
 func (p *managedDeletePhase) binding(x managedDeleteInput) identity.CommandBinding {
-	op := managedConnectionDeleteOperation()
-	return identity.CommandBinding{CommandID: x.CommandID, TenantID: x.Scope.TenantID, UserID: p.admin.user, ActorID: identity.ActorID(p.admin.user), ActorKind: authorization.SubjectUser,
+	op := p.operation()
+	user, actor, kind := p.actor.subject()
+	return identity.CommandBinding{CommandID: x.CommandID, TenantID: x.Scope.TenantID, UserID: user, ActorID: actor, ActorKind: kind,
 		OperationID: op.OperationID, SchemaID: op.SchemaID, SchemaVersion: op.SchemaVersion, PolicyID: p.writer.config.Provisioning.PolicyID, PolicyVersion: p.service.config.PolicyVersion,
 		CorrelationID: string(x.CommandID), RecordID: string(x.Scope.ProviderConnectionID)}
 }
@@ -240,7 +273,13 @@ func (p *managedDeletePhase) restoreOriginal(ctx context.Context, b kernel.Reque
 	if err != nil {
 		return err
 	}
-	if p.cookie != nil {
+	if p.organizationDeletion() {
+		// Recovery may run without Apply: the retained authority must be this
+		// service actor's for this organization deletion.
+		if err := p.actor.retained(x.Authority); err != nil {
+			return err
+		}
+	} else if p.cookie != nil {
 		// Recovery may run without Apply. It must still use the original stored
 		// session, not a replacement session for the same administrator.
 		fingerprint, err := managedCreateSessionFingerprint(p.admin.session.Session)
@@ -248,7 +287,7 @@ func (p *managedDeletePhase) restoreOriginal(ctx context.Context, b kernel.Reque
 			return identity.ForbiddenError{}
 		}
 	}
-	command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: p.binding(x), Operation: managedConnectionDeleteOperation(), Fields: []identity.FeatureField{
+	command, err := identity.NewFeatureCommand(identity.FeatureCommandSpec{Binding: p.binding(x), Operation: p.operation(), Fields: []identity.FeatureField{
 		{Name: "expected-version", Value: identity.FeatureValue{Kind: identity.FeatureUint64, Uint64: x.ExpectedVersion}},
 		{Name: "scim.managed-delete-original", Value: identity.FeatureValue{Kind: identity.FeatureBytes, Bytes: effect[:]}},
 	}})
@@ -261,20 +300,24 @@ func (p *managedDeletePhase) restoreOriginal(ctx context.Context, b kernel.Reque
 
 func (p *managedDeletePhase) ValidateFeatureCommand(command identity.Command, plan kernel.CommandPlan) error {
 	if command == (identity.Command{}) || command != p.command || plan.Feature == nil || *plan.Feature != p.registration() || plan.SubjectType != managedCreateSubject ||
-		plan.Lifecycle == nil || *plan.Lifecycle != p.lifecycle() || len(plan.Audits) != 1 || plan.Audits[0].EventType != managedDeleteAudit || !plan.Audits[0].Required {
+		plan.Lifecycle == nil || *plan.Lifecycle != p.lifecycle() || len(plan.Audits) != 1 || plan.Audits[0].EventType != p.auditEvent() || !plan.Audits[0].Required {
 		return identity.ForbiddenError{}
 	}
 	return nil
 }
 
 func (p *managedDeletePhase) plan(coordinator *kernel.Coordinator) (kernel.CommandPlan, error) {
-	binding, op, lifecycle := p.binding(p.input), managedConnectionDeleteOperation(), p.lifecycle()
+	binding, op, lifecycle := p.binding(p.input), p.operation(), p.lifecycle()
+	actorKind := audit.ActorHuman
+	if p.organizationDeletion() {
+		actorKind = audit.ActorService
+	}
 	builder, err := audit.NewBuilder(audit.BuilderConfig{})
 	if err != nil {
 		return kernel.CommandPlan{}, identity.UnavailableError{}
 	}
-	record, err := builder.Build(audit.RecordInput{OccurredAt: p.input.At, Action: managedDeleteAudit, Outcome: audit.OutcomeSucceeded,
-		Actor: audit.ActorInput{Kind: audit.ActorHuman, ID: string(binding.ActorID)}, Subject: audit.SubjectInput{Type: managedCreateSubject, ID: binding.RecordID}, Context: audit.ContextInput{TenantID: string(binding.TenantID), CorrelationID: binding.CorrelationID},
+	record, err := builder.Build(audit.RecordInput{OccurredAt: p.input.At, Action: p.auditEvent(), Outcome: audit.OutcomeSucceeded,
+		Actor: audit.ActorInput{Kind: actorKind, ID: string(binding.ActorID)}, Subject: audit.SubjectInput{Type: managedCreateSubject, ID: binding.RecordID}, Context: audit.ContextInput{TenantID: string(binding.TenantID), CorrelationID: binding.CorrelationID},
 		Policy: audit.PolicyMetadata{PolicyID: binding.PolicyID, Version: strconv.FormatUint(binding.PolicyVersion, 10)}, Changes: audit.ChangeSetInput{Redacted: true},
 		Attributes: map[string]string{"command.id": string(binding.CommandID), "aggregate.type": managedCreateSubject, "aggregate.id": binding.RecordID, "aggregate.before_version": strconv.FormatUint(lifecycle.BeforeVersion, 10), "aggregate.after_version": strconv.FormatUint(lifecycle.AfterVersion, 10), "retention.class": "protected"},
 	})
@@ -287,5 +330,5 @@ func (p *managedDeletePhase) plan(coordinator *kernel.Coordinator) (kernel.Comma
 	}
 	registration := p.registration()
 	return coordinator.PrepareCommandPlan(binding, p.command, kernel.CommandPlan{Contributors: p.registry.Descriptors(), Feature: &registration, SubjectType: managedCreateSubject, Lifecycle: &lifecycle,
-		Audits: []kernel.AuditPlan{{EventType: managedDeleteAudit, SchemaVersion: 1, Required: true, RequiredRecordCount: 1, MaxRecordBytes: 16384, MaxAggregateBytes: 16384, RetentionPolicyVersion: 1, RetentionClass: "protected", BindingDigest: digest}}})
+		Audits: []kernel.AuditPlan{{EventType: p.auditEvent(), SchemaVersion: 1, Required: true, RequiredRecordCount: 1, MaxRecordBytes: 16384, MaxAggregateBytes: 16384, RetentionPolicyVersion: 1, RetentionClass: "protected", BindingDigest: digest}}})
 }
