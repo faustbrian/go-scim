@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The organization deletion service actor also deletes a deleted
+  organization's bootstrap SCIM connections, which have no managed binding
+  and so no administrator could delete. Their cascade runs the same steps;
+  the mapping disposition records that there were no mappings to dispose.
+  `OrganizationDeletionConnectionCascade.AdmitConnection` now takes the
+  exact connection scope and expected version, since a connection ID is
+  unique only within its organization and provider.
+
 - Add `OrganizationDeletionConnectionCascade.AdmitConnection`: the
   organization deletion service actor admits a deleted organization's SCIM
   connection deletion itself, under its authorization and the owner's

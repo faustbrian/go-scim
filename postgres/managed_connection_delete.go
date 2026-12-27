@@ -98,11 +98,26 @@ func (s *ManagedConnectionService) admitConnectionDeletion(ctx context.Context, 
 	if cookie != nil {
 		fields = append(fields, identity.FeatureField{Name: "transport", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: "cookie"}})
 	}
+	var canonicalSelector any = p.selector
+	if p.organizationDeletion() {
+		// A connection ID is unique only within its organization and provider,
+		// so the service actor's request key names the exact connection: a
+		// same-ID connection elsewhere is a different request, never a replay.
+		fields = append(fields,
+			identity.FeatureField{Name: "organization", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.organization)}},
+			identity.FeatureField{Name: "provider", Value: identity.FeatureValue{Kind: identity.FeatureText, Text: string(p.provider)}})
+		canonicalSelector = struct {
+			OrganizationID  organization.ID
+			ProviderID      scim.ProviderID
+			ConnectionID    scim.ConnectionID
+			ExpectedVersion uint64
+		}{p.organization, p.provider, p.selector.ConnectionID, p.selector.ExpectedVersion}
+	}
 	intent, err := identity.NewRequestIntent(fields)
 	if err != nil {
 		return zero, err
 	}
-	selectorBytes, err := json.Marshal(p.selector)
+	selectorBytes, err := json.Marshal(canonicalSelector)
 	if err != nil {
 		return zero, identity.UnavailableError{}
 	}

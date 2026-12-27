@@ -210,19 +210,25 @@ func (c *OrganizationDeletionConnectionCascade) Settle(ctx context.Context, dele
 }
 
 // AdmitConnection admits a deleted organization's SCIM connection deletion
-// as the organization deletion service actor: ConnectionDelete for the
-// connection in tenant, admitted under the actor's authorization and the
+// as the organization deletion service actor: ConnectionDelete for the exact
+// connection scope at expectedVersion, admitted under the actor's authorization and the
 // owner's pending deletion fence instead of an administrator's session. It
 // disables the connection and records its deletion request exactly as the
 // administrator's admission does, as the service actor's admission record
 // operation; the cascade's steps then follow through this cascade.
-func (c *OrganizationDeletionConnectionCascade) AdmitConnection(ctx context.Context, deletion OrganizationDeletion, tenant identity.TenantID, selector scim.ConnectionDeleteRequest) (scim.ConnectionDeleteResult, error) {
+//
+// The scope is exact because a connection ID is unique only within its
+// organization and provider: bootstrap credentials may share an ID across
+// provider scopes.
+func (c *OrganizationDeletionConnectionCascade) AdmitConnection(ctx context.Context, deletion OrganizationDeletion, connection scim.ConnectionScope, expectedVersion uint64) (scim.ConnectionDeleteResult, error) {
 	var zero scim.ConnectionDeleteResult
 	if c == nil || ctx == nil || c.service.writer == nil {
 		return zero, ErrInvalidConfiguration
 	}
 	s := c.service
-	if err := selector.Validate(); err != nil || !configuredID(string(tenant)) || deletion.Generation == 0 {
+	selector := scim.ConnectionDeleteRequest{ConnectionID: connection.ProviderConnectionID, ExpectedVersion: expectedVersion}
+	if err := selector.Validate(); err != nil || !configuredID(string(connection.TenantID)) || !configuredID(string(connection.OrganizationID)) ||
+		!configuredID(string(connection.ProviderID)) || deletion.Generation == 0 {
 		return zero, identity.InvalidInputError{Field: "connection_version"}
 	}
 	if _, err := organization.ParseCascadeID(string(deletion.CascadeID)); err != nil {
@@ -230,12 +236,8 @@ func (c *OrganizationDeletionConnectionCascade) AdmitConnection(ctx context.Cont
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.config.MaximumDuration)
 	defer cancel()
-	var org organization.ID
-	if err := s.pool.Raw().QueryRow(ctx, managedConnectionOrganizationSQL, string(tenant), string(selector.ConnectionID)).Scan(&org); err != nil {
-		return zero, managedConnectionReadError(ctx, err)
-	}
-	query := organizationpg.DeletionPendingQuery{TenantID: tenant, OrganizationID: org, CascadeID: deletion.CascadeID, Generation: deletion.Generation}
+	query := organizationpg.DeletionPendingQuery{TenantID: connection.TenantID, OrganizationID: connection.OrganizationID, CascadeID: deletion.CascadeID, Generation: deletion.Generation}
 	principal := &organizationDeletionPrincipal{service: s, actor: c.actor, policy: c.policy, query: query, erases: func() bool { return false }}
-	p := &managedDeletePhase{service: s, writer: s.writer(), selector: selector, actor: principal, organization: org}
+	p := &managedDeletePhase{service: s, writer: s.writer(), selector: selector, actor: principal, organization: connection.OrganizationID, provider: connection.ProviderID}
 	return s.admitConnectionDeletion(ctx, p, nil, func(ctx context.Context) error { return principal.recheck(ctx, organization.Authentication{}) })
 }

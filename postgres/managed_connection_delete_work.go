@@ -75,6 +75,37 @@ const managedDeleteReadEvidenceSQL = `SELECT c.version::text,c.state,c.command_i
 // not advance the provisioning actor's namespace, which can cover siblings.
 const managedDeleteReadEvidenceForUpdateSQL = managedDeleteReadEvidenceSQL + " FOR UPDATE OF c FOR SHARE OF m"
 
+// organizationDeletionReadEvidenceSQL is the admission evidence the
+// organization deletion service actor reads: any SCIM connection of the
+// deleted organization, managed or bootstrap, since its deletion is not an
+// administrator's managed-connection action. Its update form share-locks a
+// managed row separately when one exists.
+const organizationDeletionReadEvidenceSQL = `SELECT c.version::text,c.state,c.command_id,c.effect_digest,
+ COALESCE(d.cascade_id,''),COALESCE(d.generation::text,''),COALESCE(d.aggregate_version::text,''),
+ COALESCE(d.command_id,''),COALESCE(d.trigger_event_id,''),COALESCE(d.state,'')
+ FROM scim.connections c
+ LEFT JOIN scim.connection_delete_cascades d USING(tenant_id,organization_id,provider_id,connection_id)
+ WHERE c.tenant_id=$1 AND c.organization_id=$2 AND c.provider_id=$3 AND c.connection_id=$4`
+
+const organizationDeletionReadEvidenceForUpdateSQL = organizationDeletionReadEvidenceSQL + " FOR UPDATE OF c"
+
+const organizationDeletionManagedShareSQL = `SELECT 1 FROM scim.managed_connections
+ WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 FOR SHARE`
+
+// evidenceSQL is the admission evidence read for the admitting principal, in
+// its locking form when lock.
+func (p *managedDeletePhase) evidenceSQL(lock bool) string {
+	switch {
+	case p.organizationDeletion() && lock:
+		return organizationDeletionReadEvidenceForUpdateSQL
+	case p.organizationDeletion():
+		return organizationDeletionReadEvidenceSQL
+	case lock:
+		return managedDeleteReadEvidenceForUpdateSQL
+	}
+	return managedDeleteReadEvidenceSQL
+}
+
 const managedDeleteFenceUpdateSQL = `UPDATE scim.connections SET state='deletion-pending',version=$5::numeric,command_id=$6,effect_digest=$7
  WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4 AND version=$8::numeric
  AND state=$9 AND command_id=$10 AND effect_digest=$11`
@@ -137,7 +168,7 @@ const managedDeleteReadSettledAdmissionSQL = `SELECT d.terminal_command_id,d.ter
  terminal.effect_id,terminal.event_index,terminal.canonical_sha256
  FROM scim.connection_delete_cascades d
  JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
- JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)
+ LEFT JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)
  JOIN identity.commands j ON j.tenant_id=d.tenant_id
   AND j.command_id=decode(translate(d.terminal_command_id,'-_','+/')||'==','base64')
   AND j.purpose IN('identity.scim.connection-delete.settle','identity.scim.connection-delete.organization-deletion.settle') AND j.state='committed'
@@ -249,13 +280,28 @@ func (p *managedDeletePhase) checkOriginal(ctx context.Context, w kernel.Work) e
 	if err := p.requireAuthority(ctx, w); err != nil {
 		return err
 	}
-	rows, err := w.Query(ctx, managedDeleteReadEvidenceForUpdateSQL, p.scopeArguments()...)
+	rows, err := w.Query(ctx, p.evidenceSQL(true), p.scopeArguments()...)
 	if err != nil {
 		return identity.UnavailableError{}
 	}
 	var observed managedDeleteEvidence
 	ok := rows.Next() && observed.scan(rows) == nil && !rows.Next() && rows.Err() == nil
 	rows.Close()
+	if ok && p.organizationDeletion() {
+		// A managed connection's binding row is the provisioning fence; hold it
+		// as the administrator's admission does. A bootstrap connection has none.
+		managed, err := w.Query(ctx, organizationDeletionManagedShareSQL, p.scopeArguments()...)
+		if err != nil {
+			return identity.UnavailableError{}
+		}
+		for managed.Next() {
+		}
+		err = managed.Err()
+		managed.Close()
+		if err != nil {
+			return identity.UnavailableError{}
+		}
+	}
 	if !ok || (p.eventID == "" && !p.matchesPredecessor(observed)) || (p.eventID != "" && !p.matchesAdmission(observed)) {
 		return identity.ConflictError{}
 	}
@@ -274,7 +320,7 @@ func (p *managedDeletePhase) RecoverParticipant(ctx context.Context, w kernel.Re
 	if err != nil || binding != p.binding(p.input) || feature != p.registration() || lifecycle != p.lifecycle() {
 		return kernel.RecoveryUnknown, identity.ForbiddenError{}
 	}
-	rows, err := w.Query(ctx, managedDeleteReadEvidenceSQL, p.scopeArguments()...)
+	rows, err := w.Query(ctx, p.evidenceSQL(false), p.scopeArguments()...)
 	if err != nil {
 		return kernel.RecoveryUnknown, identity.UnavailableError{}
 	}
@@ -304,7 +350,7 @@ func (p *managedDeletePhase) RecoverParticipant(ctx context.Context, w kernel.Re
 
 func (p *managedDeletePhase) readOriginalResult(ctx context.Context) (scim.ConnectionDeleteResult, error) {
 	var observed managedDeleteEvidence
-	if err := observed.scan(p.service.pool.Raw().QueryRow(ctx, managedDeleteReadEvidenceSQL, p.scopeArguments()...)); err != nil {
+	if err := observed.scan(p.service.pool.Raw().QueryRow(ctx, p.evidenceSQL(false), p.scopeArguments()...)); err != nil {
 		return scim.ConnectionDeleteResult{}, identity.UnavailableError{}
 	}
 	if !p.matchesAdmission(observed) {

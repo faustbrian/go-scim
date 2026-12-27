@@ -50,7 +50,7 @@ const connectionDeletionSettlementMaterialReadySQL = `WITH admission AS MATERIAL
  SELECT d.cascade_id,d.generation
  FROM scim.connection_delete_cascades d
  JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
- JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionHoldAdmissionWhere + `
+ LEFT JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionHoldAdmissionWhere + `
  AND d.state='pending' AND c.state='deletion-pending'
  AND c.version=d.aggregate_version AND c.command_id=d.command_id
  AND c.credential_digest IS NULL AND m.mappings IS NULL

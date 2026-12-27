@@ -122,7 +122,7 @@ const connectionDeletionMappingInsertSQL = `INSERT INTO scim.connection_delete_m
 const connectionDeletionMappingCheckpointSQL = `SELECT v.hold_revision,v.command_id,m.mappings IS NULL
  FROM scim.connection_delete_cascades d
  JOIN scim.connection_delete_mapping_dispositions v USING(cascade_id,generation)
- JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionHoldAdmissionWhere
+ LEFT JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionHoldAdmissionWhere
 
 func (p *managedBulkProgressWorker) applyMappingDisposition(ctx context.Context, w kernel.Work) error {
 	if err := p.requireDeletionDispositionAdmission(ctx, w); err != nil {
@@ -151,8 +151,31 @@ func (p *managedBulkProgressWorker) applyMappingDisposition(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	if n != 1 {
+	if n == 1 {
+		return nil
+	}
+	// A bootstrap connection, which only the organization deletion service
+	// actor admits, has no managed mappings to dispose: the checkpoint alone
+	// records the disposition.
+	var managed bool
+	rows, err := w.Query(ctx, connectionDeletionMappingManagedSQL, string(scope.Connection.TenantID), string(scope.Connection.OrganizationID), string(scope.Connection.ProviderID), string(scope.Connection.ProviderConnectionID))
+	if err != nil {
+		return err
+	}
+	if rows.Next() {
+		err = rows.Scan(&managed)
+	}
+	if rows.Close(); err == nil {
+		err = rows.Err()
+	}
+	if err != nil {
+		return err
+	}
+	if n != 0 || managed || !p.actor.organizationDeletion() {
 		return identity.ConflictError{}
 	}
 	return nil
 }
+
+const connectionDeletionMappingManagedSQL = `SELECT EXISTS(SELECT 1 FROM scim.managed_connections
+ WHERE tenant_id=$1 AND organization_id=$2 AND provider_id=$3 AND connection_id=$4)`

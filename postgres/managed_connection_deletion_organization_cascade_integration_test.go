@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -227,11 +228,11 @@ func TestOrganizationDeletionServiceActorAdmitsAndAuditsAConnectionDeletion(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope().TenantID, selector)
+	admitted, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope(), created.Connection.Version())
 	if err != nil || admitted.Validate() != nil {
 		t.Fatal("the service actor did not admit the connection deletion", err)
 	}
-	again, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope().TenantID, selector)
+	again, err := cascade.AdmitConnection(f.ctx, deletion, created.Connection.Scope(), created.Connection.Version())
 	if err != nil || !reflect.DeepEqual(again, admitted) {
 		t.Fatal("the service admission replay changed", err)
 	}
@@ -280,5 +281,174 @@ func TestOrganizationDeletionServiceActorAdmitsAndAuditsAConnectionDeletion(t *t
 	sso, err := ssoCascade.ApplySSOAcknowledgement(f.ctx, deletion, scope, proof, managedDeletionAuditRequestKey(t, "service-sso"))
 	if err != nil || sso.CommandID == "" {
 		t.Fatal("the SSO acknowledgement did not read the service admission's deletion request", err)
+	}
+}
+
+// organizationDeletionMaterialPolicy authorizes every connection deletion
+// material and hold decision for the organization deletion service actor
+// only, as a deployment grants it.
+type organizationDeletionMaterialPolicy struct{}
+
+func (organizationDeletionMaterialPolicy) Decide(ctx context.Context, c authorization.DecisionContext) (authorization.Decision, error) {
+	if err := ctx.Err(); err != nil {
+		return authorization.Decision{}, err
+	}
+	outcome := authorization.Deny
+	if c.Request.Subject.Kind == authorization.SubjectServiceAccount && c.Request.Subject.ID == authorization.SubjectID(organizationDeletionTestActor) && c.Request.Resource.Type == "scim_connection" {
+		outcome = authorization.Allow
+	}
+	return authorization.Decision{Outcome: outcome, Revision: c.PolicyRevision}, nil
+}
+
+// A bootstrap SCIM connection has no managed binding, so no administrator
+// could ever delete it. The organization deletion service actor admits it
+// and runs every cascade step through settlement: the managed mapping
+// disposition records the disposition with nothing to remove, and the
+// connection settles deleted with no user.
+func TestOrganizationDeletionServiceActorDeletesABootstrapConnection(t *testing.T) {
+	v, selected, _ := newManagedDeletionSettlementExecutionFixture(t)
+	c := v.scope.Connection
+	// Bootstrap credentials may share an ID across provider scopes: seed the
+	// same connection ID in another organization, which sorts first, and
+	// under another provider of the deleted organization.
+	const other = "AAAAAAAAAAAAAAAAAAAAAA-other"
+	if _, err := v.f.pool.Raw().Exec(v.f.ctx, `INSERT INTO organization.organizations
+ SELECT (jsonb_populate_record(o,jsonb_build_object('organization_id',$3::text,'slug',o.slug||'-other'))).* FROM organization.organizations o
+ WHERE o.tenant_id=$1 AND o.organization_id=$2`, string(c.TenantID), string(c.OrganizationID), other); err != nil {
+		t.Fatal("seed another organization", err)
+	}
+	// Seeded command IDs must be canonical 16-byte IDs: the final character
+	// is one of A, Q, g or w.
+	for i, row := range []struct{ organization, provider string }{
+		{string(c.OrganizationID), "reference-bootstrap-provider"}, {other, "reference-bootstrap-provider"}, {string(c.OrganizationID), "reference-bootstrap-provider-2"},
+	} {
+		if _, err := v.f.pool.Raw().Exec(v.f.ctx, `INSERT INTO scim.connections(tenant_id,organization_id,provider_id,connection_id,credential_id,credential_digest,configuration_digest,
+ version,state,expires_at,authority_version,organization_credential_version,command_id,effect_digest)
+ SELECT tenant_id,$3,$4,'AAAAAAAAAAAAAAAAAAAAAw','AAAAAAAAAAAAAAAAAAAAD'||$5,sha256(('bootstrap-credential-'||$5)::bytea),configuration_digest,
+ 1,'active',expires_at,authority_version,organization_credential_version,'AAAAAAAAAAAAAAAAAAAAE'||$5,sha256(('bootstrap-effect-'||$5)::bytea)
+ FROM scim.connections WHERE tenant_id=$1 AND connection_id=$2`, string(c.TenantID), string(c.ProviderConnectionID), row.organization, row.provider, "AQg"[i:i+1]); err != nil {
+			t.Fatal("seed a bootstrap connection", row, err)
+		}
+	}
+	deletion := admitOrganizationDeletionForSCIM(t, v)
+	material := organizationDeletionMaterialPolicy{}
+	service := selected
+	var err error
+	if service, err = service.WithConnectionDeletionVerifierDisposition(material); err == nil {
+		if service, err = service.WithConnectionDeletionMappingDisposition(material); err == nil {
+			if service, err = service.WithConnectionDeletionExternalIDDisposition(material); err == nil {
+				if service, err = service.WithConnectionDeletionBulkPreparationDisposition(material); err == nil {
+					if service, err = service.WithConnectionDeletionStandalonePreparationDisposition(material); err == nil {
+						service, err = service.WithConnectionDeletionHoldDecisions(material)
+					}
+				}
+			}
+		}
+	}
+	if err != nil {
+		t.Fatal("grant the service actor the deletion material policies", err)
+	}
+	ssoKey, err := identity.NewLifecycleAcknowledgementEvidenceKey(7, [32]byte{0x68, 0x27, 0x91})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if service, err = service.WithConnectionDeletionSSOAcknowledgements(map[uint32]identity.LifecycleAcknowledgementEvidenceKey{7: ssoKey}); err != nil {
+		t.Fatal(err)
+	}
+	cascade, err := service.WithOrganizationDeletionActor(organizationDeletionTestActor, organizationDeletionTestPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := scim.ConnectionScope{TenantID: c.TenantID, OrganizationID: c.OrganizationID, ProviderID: "reference-bootstrap-provider", ProviderConnectionID: "AAAAAAAAAAAAAAAAAAAAAw"}
+	foreign := target
+	foreign.OrganizationID = other
+	if _, err := cascade.AdmitConnection(v.f.ctx, deletion, foreign, 1); !errors.As(err, new(identity.ForbiddenError)) {
+		t.Fatal("the deleted organization's cascade admitted another organization's same-ID connection", err)
+	}
+	admitted, err := cascade.AdmitConnection(v.f.ctx, deletion, target, 1)
+	if err != nil || admitted.Validate() != nil {
+		t.Fatal("the service actor did not admit the bootstrap connection's deletion", err)
+	}
+	scope := ConnectionDeletionBulkScope{Connection: target, CascadeID: admitted.Deletion.Cascade.CascadeID, Generation: admitted.Deletion.Cascade.Generation}
+	if err := v.f.pool.Raw().QueryRow(v.f.ctx, `SELECT aggregate_version,trigger_event_id FROM scim.connection_delete_cascades WHERE cascade_id=$1 AND generation=$2`,
+		string(scope.CascadeID), scope.Generation).Scan(&scope.AggregateVersion, &scope.TriggerEventID); err != nil {
+		t.Fatal(err)
+	}
+	key := func(name string) identity.IdempotencyKey { return managedDeletionAuditRequestKey(t, "bootstrap-"+name) }
+	ctx := v.f.ctx
+	clear, err := cascade.RecordHoldClear(ctx, deletion, ConnectionDeletionHoldRequest{Scope: scope, State: ConnectionDeletionHoldClear, AuthorityRef: "organization-deletion", ReasonCode: "organization-deleted"}, key("hold"))
+	if err != nil {
+		t.Fatal("record the bootstrap connection's hold clear", err)
+	}
+	var at time.Time
+	if err := v.f.pool.Raw().QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := identity.SealLifecycleAcknowledgementV1(managedDeletionSSOProofSpec(scope, at), ssoKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cascade.ApplySSOAcknowledgement(ctx, deletion, scope, proof, key("sso")); err != nil {
+		t.Fatal("apply the SSO acknowledgement", err)
+	}
+	if progress, err := cascade.RunBulkProgress(ctx, deletion, ConnectionDeletionBulkProgressScope{Inventory: scope}, key("bulk")); err != nil || !progress.Exhausted {
+		t.Fatal("checkpoint the bootstrap connection's empty bulk inventory", progress, err)
+	}
+	if _, err := cascade.AcknowledgeOrganization(ctx, deletion, scope, key("organization")); err != nil {
+		t.Fatal("acknowledge the organization consumer", err)
+	}
+	if _, err := cascade.AcknowledgeAudit(ctx, deletion, ConnectionDeletionAuditScope(scope), key("audit")); err != nil {
+		t.Fatal("acknowledge the audit consumer", err)
+	}
+	if _, err := cascade.DisposeVerifier(ctx, deletion, ConnectionDeletionVerifierDispositionRequest{Scope: scope, HoldRevision: clear.Revision}, key("verifier")); err != nil {
+		t.Fatal("dispose the bootstrap verifier", err)
+	}
+	if _, err := cascade.DisposeMappings(ctx, deletion, ConnectionDeletionMappingDispositionRequest{Scope: scope, HoldRevision: clear.Revision}, key("mappings")); err != nil {
+		t.Fatal("record the bootstrap connection's absent mappings", err)
+	}
+	if out, err := cascade.DisposeBulkPreparations(ctx, deletion, ConnectionDeletionBulkPreparationDispositionRequest{Scope: scope, HoldRevision: clear.Revision}, key("preparations")); err != nil || !out.Exhausted {
+		t.Fatal("dispose the bootstrap bulk preparations", err)
+	}
+	external := ConnectionDeletionExternalIDDispositionRequest{Scope: scope, HoldRevision: clear.Revision}
+	for page := range 2 {
+		out, err := cascade.DisposeExternalIDs(ctx, deletion, external, key("external-"+strconv.Itoa(page)))
+		if err != nil || out.Exhausted != (page == 1) {
+			t.Fatal("dispose the bootstrap external IDs", page, err)
+		}
+		external.ExpectedRevision = out.Revision
+	}
+	inventory := ConnectionDeletionStandalonePreparationInventoryScope{Inventory: scope, HoldRevision: clear.Revision}
+	if _, err := cascade.AcknowledgeSCIM(ctx, deletion, inventory, key("scim")); err != nil {
+		t.Fatal("acknowledge the SCIM consumer", err)
+	}
+	result, err := cascade.Settle(ctx, deletion, inventory, key("settle"))
+	if err != nil || result.Version != scope.AggregateVersion+1 {
+		t.Fatal("settle the bootstrap connection", err)
+	}
+	var states []string
+	if err := v.f.pool.Raw().QueryRow(ctx, `SELECT array_agg(organization_id||'/'||provider_id||'='||state ORDER BY organization_id,provider_id) FROM scim.connections
+ WHERE tenant_id=$1 AND connection_id='AAAAAAAAAAAAAAAAAAAAAw'`, string(c.TenantID)).Scan(&states); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{other + "/reference-bootstrap-provider=active", string(c.OrganizationID) + "/reference-bootstrap-provider=deleted", string(c.OrganizationID) + "/reference-bootstrap-provider-2=active"}
+	slices.Sort(want)
+	slices.Sort(states)
+	if !slices.Equal(states, want) {
+		t.Fatal("only the exact bootstrap connection settles deleted", states)
+	}
+	// The same-ID connection under the deleted organization's other provider
+	// is its own request: it gets its own cascade and command, never the
+	// target's replayed admission.
+	sibling := target
+	sibling.ProviderID = "reference-bootstrap-provider-2"
+	second, err := cascade.AdmitConnection(ctx, deletion, sibling, 1)
+	if err != nil || second.Validate() != nil || second.Deletion.Cascade.CascadeID == admitted.Deletion.Cascade.CascadeID {
+		t.Fatal("the sibling connection was not admitted under its own cascade", err)
+	}
+	var siblingState string
+	if err := v.f.pool.Raw().QueryRow(ctx, `SELECT c.state FROM scim.connections c JOIN scim.connection_delete_cascades d USING(tenant_id,organization_id,provider_id,connection_id)
+ WHERE c.tenant_id=$1 AND c.organization_id=$2 AND c.provider_id='reference-bootstrap-provider-2' AND c.connection_id='AAAAAAAAAAAAAAAAAAAAAw' AND d.cascade_id=$3`,
+		string(c.TenantID), string(c.OrganizationID), string(second.Deletion.Cascade.CascadeID)).Scan(&siblingState); err != nil || siblingState != "deletion-pending" {
+		t.Fatal("the sibling connection was not admitted under its own cascade", siblingState, err)
 	}
 }

@@ -50,8 +50,11 @@ type managedDeletePhase struct {
 	// actor is who admits the deletion: the administrator, or the
 	// organization deletion service actor; organization is the
 	// connection's organization.
-	actor          connectionDeletionPrincipal
-	organization   organization.ID
+	actor        connectionDeletionPrincipal
+	organization organization.ID
+	// provider is the exact provider scope the service actor admits; the
+	// administrator's managed binding resolves it instead.
+	provider       scim.ProviderID
 	keys           kernel.RequestKeyConfig
 	registry       *kernel.ContributorRegistry
 	input          managedDeleteInput
@@ -147,6 +150,22 @@ const managedDeletePredecessorSQL = `SELECT c.provider_id,c.state,c.command_id,c
  WHERE m.tenant_id=$1 AND m.organization_id=$2 AND m.connection_id=$3 AND c.version=$4::numeric
  AND c.state IN ('active','revoked')`
 
+// organizationDeletionPredecessorSQL reads the service actor's exact SCIM
+// connection of the deleted organization, managed or bootstrap, by its full
+// primary key.
+const organizationDeletionPredecessorSQL = `SELECT c.provider_id,c.state,c.command_id,c.effect_digest
+ FROM scim.connections c
+ WHERE c.tenant_id=$1 AND c.organization_id=$2 AND c.connection_id=$3 AND c.version=$4::numeric
+ AND c.provider_id=$5 AND c.state IN ('active','revoked')`
+
+func (p *managedDeletePhase) predecessor(x managedDeleteInput) (string, []any) {
+	args := []any{string(x.Scope.TenantID), string(x.Scope.OrganizationID), string(x.Scope.ProviderConnectionID), strconv.FormatUint(x.ExpectedVersion, 10)}
+	if p.organizationDeletion() {
+		return organizationDeletionPredecessorSQL, append(args, string(p.provider))
+	}
+	return managedDeletePredecessorSQL, args
+}
+
 func (p *managedDeletePhase) PrepareRequestKey(ctx context.Context, b kernel.RequestKeyPreparationBinding, _ identity.RequestIntent) (wire []byte, err error) {
 	defer func() { p.preparationErr = err }()
 	aad, err := p.inputContext(b)
@@ -155,7 +174,8 @@ func (p *managedDeletePhase) PrepareRequestKey(ctx context.Context, b kernel.Req
 	}
 	x := managedDeleteInput{CommandID: b.Admission.CommandID, ExpectedVersion: p.selector.ExpectedVersion, Scope: p.currentScope()}
 	var effect []byte
-	err = p.service.pool.Raw().QueryRow(ctx, managedDeletePredecessorSQL, string(x.Scope.TenantID), string(x.Scope.OrganizationID), string(x.Scope.ProviderConnectionID), strconv.FormatUint(x.ExpectedVersion, 10)).Scan(&x.Scope.ProviderID, &x.PreviousState, &x.PreviousCommand, &effect)
+	sql, args := p.predecessor(x)
+	err = p.service.pool.Raw().QueryRow(ctx, sql, args...).Scan(&x.Scope.ProviderID, &x.PreviousState, &x.PreviousCommand, &effect)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, identity.ConflictError{}
 	}
@@ -239,7 +259,7 @@ func (p *managedDeletePhase) openInput(ctx context.Context, b kernel.RequestKeyP
 	defer clear(canonical)
 	if err != nil || !bytes.Equal(plain, canonical) || x.CommandID != b.Admission.CommandID ||
 		x.Scope.TenantID != p.actor.tenant() || x.Scope.OrganizationID != p.organization || x.Scope.ProviderConnectionID != p.selector.ConnectionID ||
-		!configuredID(string(x.Scope.ProviderID)) || x.ExpectedVersion != p.selector.ExpectedVersion || (x.PreviousState != "active" && x.PreviousState != "revoked") ||
+		!configuredID(string(x.Scope.ProviderID)) || (p.organizationDeletion() && x.Scope.ProviderID != p.provider) || x.ExpectedVersion != p.selector.ExpectedVersion || (x.PreviousState != "active" && x.PreviousState != "revoked") ||
 		x.PreviousEffect == ([32]byte{}) || x.At.IsZero() || !x.Authority.ValidUntil.After(x.At) {
 		return bad()
 	}

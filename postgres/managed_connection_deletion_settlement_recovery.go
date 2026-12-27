@@ -27,7 +27,7 @@ const connectionDeletionSettlementResultSQL = `SELECT d.terminal_command_id,d.te
   AND o.effect_id=d.terminal_event_id AND o.event_index=0),d.command_id
  FROM scim.connection_delete_cascades d
  JOIN scim.connections c USING(tenant_id,organization_id,provider_id,connection_id)
- JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionSettlementAdmissionWhere + ` AND d.state='deleted'`
+ LEFT JOIN scim.managed_connections m USING(tenant_id,organization_id,provider_id,connection_id)` + connectionDeletionSettlementAdmissionWhere + ` AND d.state='deleted'`
 
 func (p *managedBulkProgressWorker) readDeletionSettlementResult(ctx context.Context, rows connectionInventoryRows, err error) (ConnectionDeletionSettlementResult, error) {
 	var zero ConnectionDeletionSettlementResult
