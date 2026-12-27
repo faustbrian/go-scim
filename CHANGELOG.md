@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add the SCIM fence for SSO's organization deletion acknowledgement:
+  `OrganizationDeletionConnectionCascade.SSOAcknowledgementFields`,
+  `ObserveSSOAcknowledgement`, `RequirePendingDeletionForSSOAcknowledgement`
+  and `RequireOrganizationDeletionForSSOAcknowledgement`. The SSO owner's
+  service-actor acknowledgement command is admitted only for the cascade's
+  own actor, on the exact connection at its unchanged version with the exact
+  deletion and organization deletion fields; the fence locks the pending
+  connection deletion and reports whether a managed binding exists. The
+  organization fence is a separate call so SSO can take it after its
+  provider locks.
+
 - The organization deletion service actor also deletes a deleted
   organization's bootstrap SCIM connections, which have no managed binding
   and so no administrator could delete. Their cascade runs the same steps;
