@@ -43,22 +43,26 @@ func TestNewUsersServiceRefusesEachInvalidField(t *testing.T) {
 		t.Fatal("the base configuration was refused", err)
 	}
 	for name, change := range map[string]func(*scim.Config){
-		"nil store":               func(c *scim.Config) { c.Store = nil },
-		"nil mapper":              func(c *scim.Config) { c.Mapper = nil },
-		"nil authenticator":       func(c *scim.Config) { c.Authenticator = nil },
-		"nil authorizer":          func(c *scim.Config) { c.Authorizer = nil },
-		"invalid limits":          func(c *scim.Config) { c.Limits.PageDefault = 0 },
-		"zero timeout":            func(c *scim.Config) { c.RequestTimeout = 0 },
-		"timeout over a minute":   func(c *scim.Config) { c.RequestTimeout = time.Minute + time.Nanosecond },
-		"unparsable base URL":     func(c *scim.Config) { c.BaseURL = "https://[::1" },
-		"http base URL":           func(c *scim.Config) { c.BaseURL = "http://scim.example.test/v2" },
-		"base URL without host":   func(c *scim.Config) { c.BaseURL = "https:///v2" },
-		"base URL with user":      func(c *scim.Config) { c.BaseURL = "https://user@scim.example.test/v2" },
-		"base URL with query":     func(c *scim.Config) { c.BaseURL = "https://scim.example.test/v2?x=1" },
-		"base URL with fragment":  func(c *scim.Config) { c.BaseURL = "https://scim.example.test/v2#x" },
-		"base URL over the limit": func(c *scim.Config) { c.BaseURL = "https://scim.example.test/" + strings.Repeat("a", c.Limits.StringBytes) },
-		"invalid documentation":   func(c *scim.Config) { c.DocumentationURI = "not a uri" },
-		"documentation too long":  func(c *scim.Config) { c.DocumentationURI = "https://docs.example.test/" + strings.Repeat("a", c.Limits.StringBytes) },
+		"nil store":              func(c *scim.Config) { c.Store = nil },
+		"nil mapper":             func(c *scim.Config) { c.Mapper = nil },
+		"nil authenticator":      func(c *scim.Config) { c.Authenticator = nil },
+		"nil authorizer":         func(c *scim.Config) { c.Authorizer = nil },
+		"invalid limits":         func(c *scim.Config) { c.Limits.PageDefault = 0 },
+		"zero timeout":           func(c *scim.Config) { c.RequestTimeout = 0 },
+		"timeout over a minute":  func(c *scim.Config) { c.RequestTimeout = time.Minute + time.Nanosecond },
+		"unparsable base URL":    func(c *scim.Config) { c.BaseURL = "https://[::1" },
+		"http base URL":          func(c *scim.Config) { c.BaseURL = "http://scim.example.test/v2" },
+		"base URL without host":  func(c *scim.Config) { c.BaseURL = "https:///v2" },
+		"base URL with user":     func(c *scim.Config) { c.BaseURL = "https://user@scim.example.test/v2" },
+		"base URL with query":    func(c *scim.Config) { c.BaseURL = "https://scim.example.test/v2?x=1" },
+		"base URL with fragment": func(c *scim.Config) { c.BaseURL = "https://scim.example.test/v2#x" },
+		"base URL over the limit": func(c *scim.Config) {
+			c.BaseURL = "https://scim.example.test/" + strings.Repeat("a", c.Limits.StringBytes)
+		},
+		"invalid documentation": func(c *scim.Config) { c.DocumentationURI = "not a uri" },
+		"documentation too long": func(c *scim.Config) {
+			c.DocumentationURI = "https://docs.example.test/" + strings.Repeat("a", c.Limits.StringBytes)
+		},
 		"discovery over response": func(c *scim.Config) { c.Limits.ResponseBytes = 64 },
 	} {
 		c := protocolConfig(t)
@@ -92,10 +96,18 @@ func protocolConfig(t *testing.T) scim.Config {
 // services instead of panicking.
 func TestUnconstructedServicesAreUnavailable(t *testing.T) {
 	for name, execute := range map[string]func() (scim.Response, error){
-		"nil users":     func() (scim.Response, error) { return (*scim.UsersService)(nil).Execute(context.Background(), scim.Request{Operation: scim.ServiceProviderConfig}) },
-		"zero users":    func() (scim.Response, error) { return (&scim.UsersService{}).Execute(context.Background(), scim.Request{Operation: scim.ServiceProviderConfig}) },
-		"nil combined":  func() (scim.Response, error) { return (*scim.CombinedService)(nil).Execute(context.Background(), scim.Request{}) },
-		"zero combined": func() (scim.Response, error) { return (&scim.CombinedService{}).Execute(context.Background(), scim.Request{}) },
+		"nil users": func() (scim.Response, error) {
+			return (*scim.UsersService)(nil).Execute(context.Background(), scim.Request{Operation: scim.ServiceProviderConfig})
+		},
+		"zero users": func() (scim.Response, error) {
+			return (&scim.UsersService{}).Execute(context.Background(), scim.Request{Operation: scim.ServiceProviderConfig})
+		},
+		"nil combined": func() (scim.Response, error) {
+			return (*scim.CombinedService)(nil).Execute(context.Background(), scim.Request{})
+		},
+		"zero combined": func() (scim.Response, error) {
+			return (&scim.CombinedService{}).Execute(context.Background(), scim.Request{})
+		},
 	} {
 		_, err := execute()
 		var typed *scim.Error
