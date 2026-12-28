@@ -73,10 +73,13 @@ func TestListRefusesASnapshotThatBreaksTheStoreContract(t *testing.T) {
 		status    int
 		scimType  string
 	}{
-		"repeated resource ID":      {64, nil, duplicate, scim.Query{}, 503, ""},
-		"over the snapshot budget":  {64, func(l *scim.Limits) { l.SnapshotBytes = 64 }, same, scim.Query{}, 400, "tooMany"},
-		"mistyped stored attribute": {64, nil, numericName, scim.Query{SortBy: "displayName"}, 503, ""},
-		"page over ResponseBytes":   {7000, func(l *scim.Limits) { l.ResponseBytes = 12 << 10 }, same, scim.Query{}, 400, "tooMany"},
+		"repeated resource ID":     {64, nil, duplicate, scim.Query{}, 503, ""},
+		"over the snapshot budget": {64, func(l *scim.Limits) { l.SnapshotBytes = 64 }, same, scim.Query{}, 400, "tooMany"},
+		// resourceDocument refuses the mistyped value before any sorting.
+		"mistyped stored attribute": {64, nil, numericName, scim.Query{}, 503, ""},
+		// Coverage only: the final encode refuses the same page with the same
+		// error, so the per-item preflight's early stop is not observable.
+		"page over ResponseBytes": {7000, func(l *scim.Limits) { l.ResponseBytes = 12 << 10 }, same, scim.Query{}, 400, "tooMany"},
 	} {
 		f := hostileListFixture(t, tc.nameBytes, tc.limits, tc.mutate)
 		if err := f.deny(t, scim.Request{Operation: scim.UserList, Query: tc.query}, tc.status, tc.scimType); err == nil {
